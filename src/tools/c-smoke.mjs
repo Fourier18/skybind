@@ -1,0 +1,14 @@
+import { launch, openPage, overflowCheck, sleep } from '/mnt/project-files/skybind/src/tools/chrome-lib.mjs';
+const b = await launch();
+const { page, errors } = await openPage(b, 360, 640, { beforeLoad: () => localStorage.clear() });
+await sleep(500);
+await page.screenshot({ path: '/mnt/project-files/skybind/src/tools/c-shots/smoke-title.png' });
+console.log('overflow', JSON.stringify(await overflowCheck(page)));
+await page.click('[data-id=start]'); await sleep(400);
+await page.screenshot({ path: '/mnt/project-files/skybind/src/tools/c-shots/smoke-tut.png' });
+await page.click('[data-id=tut-go]'); await sleep(1500);
+await page.screenshot({ path: '/mnt/project-files/skybind/src/tools/c-shots/smoke-battle.png' });
+console.log('overflow', JSON.stringify(await overflowCheck(page)));
+console.log('warnings', JSON.stringify(await page.evaluate(() => SB.ui.warnings)));
+console.log('errors', errors);
+await b.close();

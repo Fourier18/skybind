@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skybind art gallery (agent D)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<script>
+  // ?src=final loads ../art.js etc; default loads the dev copies
+  const final = true; // dev copies removed; always the real files
+  document.write('<link rel="stylesheet" href="' + (final ? '../art.css' : 'd-art-dev.css') + '">');
+  window.__files = ['../core.js', '../cards.js', final ? '../art.js' : 'd-art-dev.js', final ? '../fx.js' : 'd-fx-dev.js'];
+  for (const f of window.__files) document.write('<script src="' + f + '"><\/script>');
+</script>
+<style>
+  body { margin: 0; background: #0B0F2E; color: #fff; font-family: 'M PLUS Rounded 1c', sans-serif; font-weight: 800; }
+  section { padding: 10px; border-bottom: 1px solid #3B1D7A; }
+  h2 { font: 400 16px 'Dela Gothic One'; color: #FFC93C; margin: 4px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .lab { font-size: 10px; color: #C9C3FF; text-align: center; margin-top: 3px; }
+  .cell { display: flex; flex-direction: column; align-items: center; }
+  .por { width: 150px; height: 195px; background: linear-gradient(#3B1D7A, #0B0F2E); border-radius: 10px; }
+  .ico { width: 34px; height: 34px; background: #1A1050; border-radius: 8px; padding: 3px; }
+  .ico svg { width: 100%; height: 100%; }
+  .band { position: relative; width: 360px; height: 180px; background: #160C46; }
+  #bgwrap { position: relative; width: 360px; height: 300px; overflow: hidden; }
+  #bgwrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .svgbig { width: 120px; height: 120px; background: radial-gradient(#3B1D7A, #0B0F2E); border-radius: 10px; }
+</style></head>
+<body>
+<section id="s-lane"><h2>Lane 88x120</h2><div class="row" id="lane"></div></section>
+<section id="s-hand"><h2>Hand 54x76</h2><div class="row" id="hand"></div></section>
+<section id="s-board"><h2>Board 64x90</h2><div class="row" id="board"></div></section>
+<section id="s-detail"><h2>Detail 220x308</h2><div class="row" id="detail"></div></section>
+<section id="s-states"><h2>States</h2><div class="row" id="states"></div></section>
+<section id="s-big"><h2>Creatures (svg)</h2><div class="row" id="big"></div></section>
+<section id="s-hero"><h2>Heroines</h2><div class="row" id="hero"></div></section>
+<section id="s-icons"><h2>Icons</h2><div class="row" id="icons"></div></section>
+<section id="s-logo"><h2>Logo and back</h2><div class="row" id="logo"></div></section>
+<script>
+  const IDS = ['ramspark','ramblaze','ramnova','driftram','bullmoss','bullgrove','bulltitan','driftbull','twinwisp','twingale','twintempest','driftwin','shellmoon','tidecrest','abyssalcarapax','driftshell','stormcrow','lunahare','skyfallshard','meteorlance','tideguard','guststep','flarenova','starchart'];
+  window.GALLERY_IDS = IDS;
+  const q = new URLSearchParams(location.search);
+  const only = q.get('only');
+  function cell(node, label) { const c = document.createElement('div'); c.className = 'cell'; c.appendChild(node); const l = document.createElement('div'); l.className = 'lab'; l.textContent = label; c.appendChild(l); return c; }
+  const inst = (id, o) => Object.assign({ uid: 'u' + id, cardId: id, seasonSign: 'capricorn', starSign: 'sagittarius', seasonTrue: false, starTrue: false, loaner: false }, o || {});
+  function build() {
+    const ids = only ? only.split(',') : IDS;
+    for (const id of ids) {
+      document.getElementById('lane').appendChild(cell(SB.art.card(inst(id, { seasonTrue: id.length % 2 === 0, starTrue: id.length % 3 === 0 }), 'lane'), id));
+      document.getElementById('hand').appendChild(cell(SB.art.card(id, 'hand'), id));
+      document.getElementById('board').appendChild(cell(SB.art.card(inst(id), 'board'), id));
+      const b = document.createElement('div'); b.className = 'svgbig'; b.innerHTML = SB.art.creatureSVG(id); document.getElementById('big').appendChild(cell(b, id));
+    }
+    for (const id of (only ? ids.slice(0, 4) : ['ramnova', 'driftwin', 'abyssalcarapax', 'flarenova'])) document.getElementById('detail').appendChild(cell(SB.art.card(inst(id, { seasonTrue: true }), 'detail'), id));
+    const st = document.getElementById('states');
+    st.appendChild(cell(SB.art.card(inst('ramspark', { loaner: true }), 'lane'), 'loaner'));
+    st.appendChild(cell(SB.art.card('ramspark', 'lane', { bindable: true, guard: 2, maxGuard: 3, preview: { dmg: 2, result: 'bind' } }), 'bindable -2 BIND'));
+    st.appendChild(cell(SB.art.card('tidecrest', 'lane', { preview: { dmg: 4, result: 'shatter' }, guard: 3, maxGuard: 6 }), '-4 SHATTER'));
+    st.appendChild(cell(SB.art.card('bullmoss', 'lane', { hold: true }), 'hold'));
+    st.appendChild(cell(SB.art.card('twingale', 'lane', { dim: true }), 'dim'));
+    st.appendChild(cell(SB.art.card('ramblaze', 'lane', { cost: 2, power: 6, guard: 12, maxGuard: 12 }), 'discount, buffed, 2 digits'));
+    st.appendChild(cell(SB.art.card('ramspark', 'lane', { faceDown: true }), 'face down'));
+    st.appendChild(cell(SB.art.card('ramspark', 'hand', { cost: 0, preview: { dmg: 2, result: 'bind' } }), 'hand prev'));
+    const heroes = ['vivi', 'mizore', 'nyx', 'tomoe', 'aoi', 'hana'], moods = ['idle', 'cut', 'hurt', 'win'];
+    const hq = q.get('hero');
+    for (const h of (hq ? hq.split(',') : heroes)) for (const m of moods) { const d = document.createElement('div'); d.className = 'por'; d.innerHTML = SB.art.portrait(h, m); document.getElementById('hero').appendChild(cell(d, h + ' ' + m)); }
+    const icons = ['fire','earth','air','water','moon','starlight','stardust','bind','clock','retro','mercury','mars','moon-new','moon-waxing-crescent','moon-first-quarter','moon-waxing-gibbous','moon-full','moon-waning-gibbous','moon-third-quarter','moon-waning-crescent']
+      .concat(SB.SIGNS.map(s => s.id)).concat(SB.CONSTELLATIONS.map(c => 'star-' + c.id));
+    for (const n of icons) { const d = document.createElement('div'); d.className = 'ico'; d.innerHTML = SB.art.icon(n); document.getElementById('icons').appendChild(cell(d, n)); }
+    const lg = document.createElement('div'); lg.style.width = '320px'; lg.innerHTML = SB.art.logo(); document.getElementById('logo').appendChild(cell(lg, 'logo'));
+    const bk = document.createElement('div'); bk.style.width = '100px'; bk.innerHTML = SB.art.cardBack(); document.getElementById('logo').appendChild(cell(bk, 'card back'));
+    document.fonts.ready.then(() => { SB.fitAll(); window.__ready = true; });
+  }
+  window.addEventListener('load', build);
+</script>
+</body></html>

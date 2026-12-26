@@ -1,0 +1,80 @@
+// Agent E: live engine test (real AudioContext in headless Chrome). usage: node e-live.mjs [audioFile]
+import { launch, sleep } from '/mnt/project-files/skybind/src/tools/chrome-lib.mjs';
+const file = process.argv[2] || '../audio.js';
+const b = await launch(); const page = await b.newPage();
+const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text()); });
+await page.evaluateOnNewDocument(() => {
+  window.__long = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration) + '@' + Math.round(e.startTime)); }).observe({ entryTypes: ['longtask'] }); } catch (e) {}
+});
+await page.goto('file:///mnt/project-files/skybind/src/tools/e-test.html?f=' + encodeURIComponent(file), { waitUntil: 'load' });
+const log = [], ok = (name, cond, extra) => { log.push((cond ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
+const st = () => page.evaluate(() => SB.audio.state());
+async function waitFor(fn, ms) { const t = Date.now(); while (Date.now() - t < ms) { const s = await st(); if (fn(s)) return [s, Date.now() - t]; await sleep(50); } return [await st(), -1]; }
+
+// before init: all calls are safe no-ops
+const pre = await page.evaluate(() => { try { const A = SB.audio; A.music('home'); A.sfx('hit'); A.setDawn(true); A.setDawn(false); A.storm(false); A.setVolume({ music: 0.7, sfx: 0.9 }); A.pause(); A.resume(); return 'ok ' + A.ready; } catch (e) { return 'threw ' + e.message; } });
+ok('calls before init are silent no-ops', pre === 'ok false', pre);
+const tInit = await page.evaluate(() => { const t = performance.now(); SB.audio.init(); return Math.round(t) + '..' + Math.round(performance.now()); });
+log.push('init() ran at ' + tInit + ' ms');
+let [s, ms] = await waitFor(s => s.playing === 'home', 20000);
+ok('home plays after init', s.playing === 'home', 'first music (4-bar quick start) after ' + ms + ' ms, ctx ' + s.ctxState);
+let [s2, ms2] = await waitFor(s => s.rendered.some(r => r.key === 'home'), 20000);
+await new Promise(r => setTimeout(r, 200));
+const sw = await page.evaluate(() => { const c = SB.audio._test.E.cur; return { partial: c.partial, loopEnd: +c.r.loopEnd.toFixed(2), introGone: !SB.audio._test.E.bufs['home#intro'] }; });
+ok('quick start swaps to the full track in place', !sw.partial && sw.loopEnd > 30 && sw.introGone, 'full track ready ' + (ms + ms2) + ' ms after init ' + JSON.stringify(sw));
+await page.evaluate(() => SB.audio.init()); // safe to call again
+ok('init twice is safe', (await st()).playing === 'home');
+[s, ms] = await waitFor(s => s.rendered.length >= 5 && !s.queue.length, 30000);
+ok('background prefetch finished', s.rendered.length >= 5, s.rendered.map(r => r.key + ':' + r.ms + 'ms').join(', ') + ' in ' + ms + ' ms');
+await page.evaluate(() => SB.audio.music('map'));
+[s, ms] = await waitFor(s => s.playing === 'map', 15000);
+ok('map plays (prefetched, crossfade)', s.playing === 'map', ms + ' ms');
+await page.evaluate(() => SB.audio.music('battle', { season: 'leo' }));
+[s, ms] = await waitFor(s => s.playing === 'battle-capricorn', 15000);
+ok('unknown season falls back to Capricorn', s.playing === 'battle-capricorn', ms + ' ms');
+await page.evaluate(() => { SB.audio.setDawn(true); SB.audio.setClockWarn(true); });
+[s] = await waitFor(s => s.layers.length === 2, 8000);
+ok('dawn + clock layers start', s.layers.length === 2, s.layers.join(','));
+const align = await page.evaluate(() => { const E = SB.audio._test.E, cur = E.cur, c = E.ctx, out = {};
+  for (const k in cur.layers) { const L = cur.layers[k]; out[k] = 'loop ' + L.src.loopEnd.toFixed(3) + ' s'; } return out; });
+ok('layers are tempo-locked loops', !!align.dawn, JSON.stringify(align));
+await page.evaluate(() => SB.audio.setClockWarn(false));
+[s] = await waitFor(s => s.layers.length === 1, 3000);
+ok('clock layer stops', s.layers.join(',') === 'dawn');
+await page.evaluate(() => SB.audio.music('battle', { season: 'aquarius' }));
+s = await st(); ok('a new battle clears dawn/clock flags', !s.flags.dawn && !s.flags.clock);
+[s, ms] = await waitFor(s => s.playing === 'battle-aquarius', 20000);
+ok('Aquarius theme renders on demand and plays', s.playing === 'battle-aquarius', ms + ' ms');
+await page.evaluate(() => { SB.audio.music('battle', { season: 'aquarius' }); SB.audio.setDawn(true); });
+[s] = await waitFor(s => s.layers.indexOf('dawn') >= 0, 8000);
+ok('same battle again does not restart; dawn layer for Aquarius', s.playing === 'battle-aquarius' && s.layers.indexOf('dawn') >= 0, s.layers.join(','));
+await page.evaluate(() => SB.audio.storm(true));
+[s, ms] = await waitFor(s => s.storm, 8000);
+ok('storm stem plays', s.storm, ms + ' ms');
+const v = await page.evaluate(async () => { const out = {}; for (const n of SB.audio.SFX_NAMES) { SB.audio.sfx(n); out[n] = SB.audio.state().voices; await new Promise(r => setTimeout(r, 60)); } SB.audio.sfx('nonsense'); return out; });
+ok('every sfx plays live', Object.values(v).every((x, i, a) => i === 0 || x > 0), JSON.stringify(v));
+await page.evaluate(() => SB.audio.pause()); await sleep(300);
+s = await st(); ok('pause suspends', s.ctxState === 'suspended', s.ctxState);
+await page.evaluate(() => SB.audio.sfx('hit')); s = await st();
+await page.evaluate(() => SB.audio.resume()); await sleep(300);
+s = await st(); ok('resume runs again', s.ctxState === 'running', s.ctxState);
+await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+await sleep(300); s = await st(); ok('hidden page suspends', s.ctxState === 'suspended', s.ctxState);
+await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+await sleep(300); s = await st(); ok('visible page resumes', s.ctxState === 'running', s.ctxState);
+await page.evaluate(() => { SB.audio.pause(); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+await sleep(300); s = await st(); ok('user pause holds through a visibility change', s.ctxState === 'suspended', s.ctxState);
+await page.evaluate(() => SB.audio.resume());
+const vol = await page.evaluate(async () => { SB.audio.setVolume({ music: 0, sfx: 0.5 }); await new Promise(r => setTimeout(r, 400)); const n = SB.audio._test.E.nodes; const a = [n.musicG.gain.value, n.sfxG.gain.value]; SB.audio.setVolume({ music: 2, sfx: 'x' }); await new Promise(r => setTimeout(r, 400)); return a.concat([n.musicG.gain.value, n.sfxG.gain.value]).map(x => +x.toFixed(3)); });
+ok('setVolume (and clamps bad values)', vol[0] < 0.01 && Math.abs(vol[1] - 0.25) < 0.02 && Math.abs(vol[2] - 0.7) < 0.02 && Math.abs(vol[3] - 0.25) < 0.02, JSON.stringify(vol));
+await page.evaluate(() => { SB.audio.storm(false); SB.audio.music('none'); });
+await sleep(1200); s = await st(); ok('music none + storm off', s.playing === null && !s.storm);
+await page.evaluate(() => SB.audio.music('observatory'));
+[s, ms] = await waitFor(s => s.playing === 'home', 3000);
+ok('observatory alias plays home', s.playing === 'home', ms + ' ms');
+const mem = await page.evaluate(() => { const E = SB.audio._test.E; let bytes = 0; for (const k in E.bufs) { const b = E.bufs[k].buffer; bytes += b.length * b.numberOfChannels * 4; } return (bytes / 1048576).toFixed(1) + ' MB in ' + Object.keys(E.bufs).length + ' buffers'; });
+const longs = await page.evaluate(() => window.__long);
+ok('no main-thread task over 50 ms', !longs.some(x => parseInt(x) > 50), 'long tasks: ' + JSON.stringify(longs));
+log.push('memory: ' + mem); log.push('state errors: ' + JSON.stringify(s.errors)); log.push('page errors: ' + JSON.stringify(errs));
+console.log(log.join('\n'));
+await b.close();

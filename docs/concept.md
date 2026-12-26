@@ -29,7 +29,7 @@ Both are the same for every player at a given moment, so both are safe for ranke
 
 The constellations stay where they are; the starting point moves. Precession of the equinoxes slides the March equinox west along the stars by about 1 degree every 72 years. The tropical signs are measured from that point, so the signs have drifted off the constellations they were named for. Signs and constellations lined up about 2,000 years ago and now sit about 24 degrees apart, nearly a whole sign.
 
-In the game's world, the Drift is the signs sliding away from their stars, and it split each creature's nature in two: every creature has a Season Sign and a Star Sign. A Capricorn-season creature caught under the stars of Sagittarius carries both, and merging the two halves makes a **Drift form**, the rarest branch in each lineage.
+In the game's world, the Drift is the signs sliding away from their stars, and it split each creature's nature in two: every creature has a Season Sign and a Star Sign. Both halves come from the Moon at the moment of the catch (Joshua's choice, 26 Dec 2026): a creature caught while the Moon is in Leo by season and among the stars of Cancer carries both. Merging copies whose halves include the lineage's own sign and its own constellation makes a **Drift form**, the rarest branch in each lineage. Each lineage's window comes back about every 27 days.
 
 ### The thirteenth lineage
 
@@ -59,7 +59,7 @@ Scorpius's 7 days make its lineage the hardest of the thirteen to catch at its p
 
 | Real signal | How often it changes | What it does in the game |
 | --- | --- | --- |
-| Moon phase | About every 7 days | Full moon raises rare odds in free expeditions; new moon brings shadow forms; Moon cards gain power as it fills |
+| Moon phase | About every 7 days | Full moon raises rare odds in free expeditions; new moon brings Darkmoon forms; Moon cards gain power as it fills |
 | Moon's Star Sign | About every 2.5 days | Sets which of the 13 lineages roams expeditions |
 | Sun's Season Sign | About every 30 days | The season: one featured lineage, one pass and one theme song per season, 12 a year |
 | Planets' Season Signs | Weeks to years | Planet cards are stronger in their home signs, such as Mars in Aries or Scorpio |
@@ -103,13 +103,13 @@ Creatures to start:
 | Bullmoss | Taurus | Earth bull |
 | Shellmoon | Cancer | Water crab spirit |
 | Solmane | Leo | Sun lion |
-| Stormcrow | Thunder | Comes from real local storms |
+| Voltjay | Thunder | Comes from real local storms |
 | Lunahare | Moon wanderer | Moon hare |
 
 ## Money, events and growth
 
-- **One currency, Stardust:** earned from wins and merges, and sold in packs of fixed size. It buys merges, Second Wind continues and boosters.
-- **The near-loss offer:** Second Wind keeps an expedition alive with 3 health and a redraw, at 900, then 1,900 and 2,900 Stardust, offered only when the fight model says the player can still win.
+- **One currency, Skyglass:** earned from wins and merges, and sold in packs of fixed size. It buys merges, Second Wind continues and boosters.
+- **The near-loss offer:** Second Wind keeps an expedition alive with 3 health and a redraw, at 900, then 1,900 and 2,900 Skyglass, offered only when the fight model says the player can still win.
 - **No paid randomness:** expedition finds are random but free; merges are fixed and shown in advance; no packs or banners are sold.
 - **Pass:** $9.99 per sign season, a monthly cadence. Heroine outfits and card art sell at fixed prices. A $4.99 starter pack shows in sessions 3 to 5.
 - **Events from the real sky:** about 48 Moon phase changes, 12 sign seasons, 3 Mercury retrogrades and 5 eclipses in 2027 give a free event calendar that people already talk about. On top of it: a weekly league against labelled computer decks, a daily seeded expedition, and weekend co-op bosses on eclipses and storm fronts.

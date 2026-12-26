@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>audio test</title></head><body>
+<script src="../core.js"></script>
+<script>
+  const f = new URLSearchParams(location.search).get('f') || '../audio.js';
+  document.write('<script src="' + f + '"><\/script>');
+</script>
+<script>
+  // helpers for the render tool
+  window.toWav16 = function (buf, frames) {
+    const ch = buf.numberOfChannels, sr = buf.sampleRate, n = frames || buf.length;
+    const data = new DataView(new ArrayBuffer(44 + n * ch * 2));
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); data.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, ch, true); data.setUint32(24, sr, true);
+    data.setUint32(28, sr * ch * 2, true); data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true); w(36, 'data'); data.setUint32(40, n * ch * 2, true);
+    const cs = []; for (let c = 0; c < ch; c++) cs.push(buf.getChannelData(c));
+    let o = 44;
+    for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { let v = Math.max(-1, Math.min(1, cs[c][i])); data.setInt16(o, v < 0 ? v * 32768 : v * 32767, true); o += 2; }
+    const u8 = new Uint8Array(data.buffer); let s = ''; const CH = 0x8000;
+    for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+    return btoa(s);
+  };
+</script>
+</body></html>

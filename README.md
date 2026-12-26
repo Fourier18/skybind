@@ -1,28 +1,36 @@
 # Skybind
 
-Skybind (working title) is an anime creature-collecting card battler that runs on the real sky.
+Skybind (working title) is a fast anime creature card battler that runs on the real sky.
 
-You catch every card yourself on short expeditions, evolve cards by merging them, and battle with a 20-card deck led by one heroine. The real Moon, Sun and planets, and the weather in your own city, change which creatures appear, which merges are possible and how cards fight that day.
+**Play it in your phone's browser:** https://fourier18.github.io/skybind/
 
-## How it plays
+You catch every card yourself on short expeditions, evolve creatures by merging copies, and fight three-lane card battles led by an anime heroine. The real Sun, Moon and planets, computed on your phone, change what roams, what costs less and how fights play each day, and the weather where you are changes what you meet on expeditions.
 
-- **Catch:** today's sky and your local weather set which creatures roam. Run a 15 to 20 minute expedition on a branching map, weaken a creature, then play a Bind card to catch it. Keep up to three cards from each run.
-- **Merge and evolve:** on the Observatory board, two copies of a card merge into the next tier. Crossing two lineages makes a branch form, and some branches open only under the right sky, such as an eclipse or a real thunderstorm over your town. Every merge shows its result before you confirm it.
-- **Battle:** three-minute matches with a 20-card deck and a heroine leader, against other players' saved decks and in the expedition fights.
+## How to play
 
-## Two zodiacs
+1. **Start:** tap Start. Your first fight is a guided catch: play Bullmoss into a lane, tap **Clash!**, then tap **Bind** when the wild Ramspark glows gold.
+2. **Read today's sky:** the home screen is the sky card. It shows the Sun's and the Moon's signs, the Moon's phase, the planets, today's sky events, what roams, which element costs less, and the live weather.
+3. **Live weather:** tap **Use my location** or search for your city. Rain, snow, wind, storms, fog and heat change which creatures roam and give their element +1 power on expeditions. Weather never touches the sky-only rules that every player shares.
+4. **Expeditions:** pick a path across a constellation map. Wild fights let you catch creatures, rival and boss fights test your deck, and shrines heal you or give tactics or Skyglass. The daily expedition is 7 steps, one try a day, with a streak and a daily Sky Bounty.
+5. **Battles:** each side has 3 lanes. Tap a card, then a lane or a target, then **Clash!**. The two creatures in a lane hit each other at the same time, and a creature facing an empty lane hits the leader. From your second expedition a turn clock runs (30 seconds, then 20), and every fight ends at dawn.
+   - **Elements:** water beats fire, fire beats air, air beats earth, earth beats water, for +2 damage.
+   - **Catching:** weaken a wild creature to half its guard or less, then tap **Bind**. Bind never misses on a glowing creature, but a creature at 0 shatters, so tap your own creature to **Hold** it when one more hit would be too much.
+   - **Finisher:** your heroine's meter fills as you deal and take damage. Tap her portrait when it glows.
+6. **Merge:** in the Observatory, tap a card and then a lit partner to merge two copies into the next tier. Merge two tier 2s whose halves include one caught while the Moon was in the lineage's sign and one caught while the Moon stood among its stars, and you get the rare **Drift form**.
+7. **Sky Album and odds:** the Sky Album shows which halves and sky marks you have and when the next windows open. **Today's odds** shows exactly what can roam and how often.
+8. **Friend battles:** on the Deck screen, copy your deck code and send it to a friend, who pastes it to fight your deck.
 
-- **Season Signs** are the tropical zodiac: 12 equal signs measured from the March equinox, so they follow the seasons. They run the calendar: the sign seasons, the season pass, each season's theme song and the equinox and solstice festivals.
-- **Star Signs** are the real constellations the Sun, Moon and planets stand in front of: 13 along the Sun's path, of very unequal length, Ophiuchus included. They run the sky: which lineage roams, what can be caught while stargazing, and rarity.
+## The real sky in the game
 
-Precession of the equinoxes moves the March equinox west along the fixed stars, so the tropical signs measured from it have slid about 24 degrees off the constellations they were named for. In the game this is the Drift: every creature carries a Season Sign and a Star Sign, and merging the two halves makes a rare Drift form.
+- **Season Signs** are the tropical zodiac, measured from the March equinox. **Star Signs** are the 13 real constellations along the Sun's path, Ophiuchus included. Precession has slid the signs about 24 degrees off their stars, and in the game that gap is the Drift.
+- **Sky events** come from the real calendar and change play: full Moons and supermoons, new Moons, eclipses, equinox and solstice festivals, meteor showers, planet stations and retrogrades, and close conjunctions. A creature caught during an event carries that event's sky mark.
 
-## Fair play
+All sky values are computed on the device with [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT licence).
 
-The zodiac positions, Moon phase and retrogrades are the same for every player at a given moment, so ranked play uses them. Local weather changes only catching and expeditions, never ranked matches. Nothing random is sold: expedition finds are free, and merges are fixed and shown in advance.
+## Credits
 
-## Status
+- Weather data: [MET Norway](https://api.met.no/) (CC BY 4.0), with [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the fallback forecast and the city search.
+- Fonts: Dela Gothic One and M PLUS Rounded 1c from Google Fonts.
+- All art, music and sound are original and made in code.
 
-Concept stage. There is no game code yet. The full design concept is in [docs/concept.md](docs/concept.md). The first web build will cover the sky engine and weather feed, four lineages (one per element) with three tiers each, the merge board, expeditions against computer opponents, and a daily sky card.
-
-The name Skybind and all character and creature names are working titles and have not been checked for trademarks.
+Skybind and every character and creature name are working titles.

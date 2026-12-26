@@ -1,0 +1,191 @@
+/* Skybind art.css (agent D): card frames, gems, card states, cut-in band, icons. */
+.card {
+  position: relative; display: inline-block; flex: none; box-sizing: border-box; overflow: visible;
+  border-radius: 9px; background: #0B0F2E; color: #FFFFFF; user-select: none; -webkit-user-select: none;
+  font-family: 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', sans-serif; font-weight: 800; line-height: 1.1;
+  -webkit-tap-highlight-color: transparent; contain: layout style;
+}
+.card.size-lane { width: 88px; height: 120px; border-radius: 8px; }
+.card.size-hand { width: 54px; height: 76px; border-radius: 6px; }
+.card.size-board { width: 64px; height: 90px; border-radius: 6px; }
+.card.size-detail { width: 220px; height: 308px; border-radius: 18px; }
+.card > * { position: absolute; }
+.card .c-frame { inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+
+/* art window: element tinted anime burst behind the creature */
+.card .c-art { left: 3px; right: 3px; top: 3px; border-radius: 6px 6px 0 0; overflow: hidden; z-index: 1;
+  background: radial-gradient(circle at 50% 58%, var(--el-hi, #FF8A5A) 0, var(--el-mid, #C81E5A) 38%, #3B1D7A 72%, #0B0F2E 100%); }
+.card .c-art::before { content: ''; position: absolute; inset: -30%;
+  background: repeating-conic-gradient(from 0deg at 50% 58%, rgba(255,255,255,0.16) 0 5deg, rgba(255,255,255,0) 5deg 15deg); }
+.card .c-art::after { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(1.2px 1.2px at 18% 22%, #fff 99%, transparent), radial-gradient(1px 1px at 78% 14%, #fff 99%, transparent),
+              radial-gradient(1.4px 1.4px at 86% 44%, #FFF0A8 99%, transparent), radial-gradient(1px 1px at 12% 60%, #fff 99%, transparent); }
+.card .c-art img { position: absolute; left: 50%; top: 52%; width: 100%; height: auto; transform: translate(-50%, -50%); z-index: 1; pointer-events: none; }
+.card.size-lane .c-art { left: 4px; right: 4px; top: 4px; height: 88px; }
+.card.size-lane .c-art img { width: 96%; top: 47%; }
+.card.size-hand .c-art { height: 57px; }
+.card.size-hand .c-art img { width: 108%; top: 52%; }
+.card.size-hand.kind-tactic .c-art { height: 70px; border-radius: 4px; }
+.card.size-hand.kind-tactic .c-art img { width: 112%; top: 50%; }
+.card.size-board .c-art { height: 67px; }
+.card.size-board .c-art img { width: 96%; top: 44%; }
+.card.size-detail .c-art { left: 8px; right: 8px; top: 8px; height: 174px; border-radius: 10px 10px 0 0; }
+.card.size-detail .c-art img { width: 90%; top: 50%; }
+
+.card.el-fire { --el: #FF4A2E; --el-hi: #FFB36B; --el-mid: #E8304A; }
+.card.el-earth { --el: #3FD46B; --el-hi: #C8FF8A; --el-mid: #1FAE86; }
+.card.el-air { --el: #22E6FF; --el-hi: #FFFFFF; --el-mid: #6FB8FF; }
+.card.el-water { --el: #2F8CFF; --el-hi: #9AF0FF; --el-mid: #2F5CFF; }
+.card.el-moon { --el: #D9D2FF; --el-hi: #FFF6D0; --el-mid: #9C7BFF; }
+.card.el-tactic { --el: #FF2FB3; --el-hi: #FFB3E6; --el-mid: #B01E9E; }
+.card.el-none { --el: #FFC93C; --el-hi: #FFF0A8; --el-mid: #9C6BFF; }
+.card.tier-drift .c-art { background: radial-gradient(circle at 50% 58%, #FFF0A8 0, var(--el-mid) 30%, #3B1D7A 62%, #0B0F2E 100%); }
+.card.tier-drift .c-art::after { background: linear-gradient(90deg, transparent 49.4%, rgba(255,201,60,0.5) 49.5% 50.5%, transparent 50.6%),
+  radial-gradient(1.2px 1.2px at 18% 22%, #fff 99%, transparent), radial-gradient(1.4px 1.4px at 86% 44%, #FFF0A8 99%, transparent); }
+
+/* name strip */
+.card .c-name { z-index: 3; left: 6px; right: 6px; display: flex; align-items: center; justify-content: center; text-align: center; }
+.card .c-name span { display: block; width: 100%; overflow: hidden; white-space: nowrap; color: #FFFFFF; letter-spacing: 0.01em;
+  text-shadow: 0 1px 0 #140A33, 0 -1px 0 #140A33, 1px 0 0 #140A33, -1px 0 0 #140A33; }
+.card.size-lane .c-name { top: 80px; height: 16px; }
+.card.size-lane .c-name span { font-size: 12.5px; line-height: 16px; height: 16px; }
+.card.size-board .c-name { top: 55px; height: 18px; left: -7px; right: -7px; padding: 0 4px; box-sizing: border-box;
+  background: #160C46; border-top: 1.5px solid #FFC93C; border-bottom: 1.5px solid #FFC93C;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 50%, 100% 100%, 0 100%, 4px 50%); }
+.card.size-board .c-name span { font-size: 11px; line-height: 15px; height: 15px; letter-spacing: -0.03em; }
+.card.size-detail .c-name { top: 154px; height: 28px; left: 14px; right: 14px; }
+.card.size-detail .c-name span { font-family: 'Dela Gothic One', 'Arial Black', sans-serif; font-weight: 400; font-size: 19px; line-height: 28px; letter-spacing: 0.03em; }
+
+/* gems */
+.card .c-gem { z-index: 4; display: flex; align-items: center; justify-content: center; background-size: 100% 100%; background-repeat: no-repeat; }
+.card .c-gem span { font-family: 'Dela Gothic One', 'Arial Black', sans-serif; font-weight: 400; color: #FFFFFF; line-height: 1;
+  text-shadow: 0 1.5px 0 #140A33, 0 -1px 0 #140A33, 1.2px 0 0 #140A33, -1.2px 0 0 #140A33, 1px 1px 0 #140A33, -1px 1px 0 #140A33; }
+.card .c-cost { background-image: var(--sb-gem-cost); }
+.card .c-pow { background-image: var(--sb-gem-pow); }
+.card .c-grd { background-image: var(--sb-gem-grd); }
+.card .c-gem.disc span { color: #7FF6FF; }
+.card .c-gem.up span { color: #B6FF6B; }
+.card .c-gem.down span, .card .c-gem.dmg span { color: #FF5A78; }
+.card.size-lane .c-cost { left: -4px; top: -4px; width: 28px; height: 28px; }
+.card.size-lane .c-pow { left: -3px; bottom: -3px; width: 27px; height: 27px; }
+.card.size-lane .c-grd { right: -3px; bottom: -3px; width: 27px; height: 27px; }
+.card.size-lane .c-gem span { font-size: 14px; } .card.size-lane .c-gem.two span { font-size: 12px; }
+.card.size-hand .c-cost { left: -4px; top: -4px; width: 21px; height: 21px; }
+.card.size-hand .c-pow { left: -3px; bottom: -3px; width: 20px; height: 20px; }
+.card.size-hand .c-grd { right: -3px; bottom: -3px; width: 20px; height: 20px; }
+.card.size-hand .c-gem span { font-size: 11px; } .card.size-hand .c-gem.two span { font-size: 9.5px; }
+.card.size-board .c-cost { left: -4px; top: -4px; width: 23px; height: 23px; }
+.card.size-board .c-pow { left: -3px; bottom: -3px; width: 22px; height: 22px; }
+.card.size-board .c-grd { right: -3px; bottom: -3px; width: 22px; height: 22px; }
+.card.size-board .c-gem span { font-size: 12px; } .card.size-board .c-gem.two span { font-size: 10px; }
+.card.size-detail .c-cost { left: -6px; top: -6px; width: 54px; height: 54px; }
+.card.size-detail .c-pow { left: -4px; bottom: -4px; width: 50px; height: 50px; }
+.card.size-detail .c-grd { right: -4px; bottom: -4px; width: 50px; height: 50px; }
+.card.size-detail .c-gem span { font-size: 25px; } .card.size-detail .c-gem.two span { font-size: 21px; }
+.card .c-cost span { transform: translateY(0.5px); }
+.card .c-grd span { transform: translateY(-1px); }
+
+/* element plate between the bottom gems */
+.card .c-elem { z-index: 3; left: 50%; transform: translateX(-50%); background: var(--sb-gem-el) center / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; }
+.card .c-elem svg { width: 60%; height: 60%; }
+.card.size-lane .c-elem { bottom: 2px; width: 22px; height: 22px; }
+.card.size-board .c-elem { bottom: 1px; width: 17px; height: 17px; }
+.card.size-detail .c-elem { bottom: 6px; width: 40px; height: 40px; }
+
+/* sigils (season sign and star sign), gold when true */
+.card .c-sig { z-index: 3; display: flex; gap: 2px; }
+.card .c-sig .sig { display: block; border-radius: 50%; background: rgba(11, 15, 46, 0.82); box-shadow: 0 0 0 1px #140A33; opacity: 0.5; filter: grayscale(1) brightness(1.4); }
+.card .c-sig .sig svg { display: block; width: 100%; height: 100%; }
+.card .c-sig .sig.on { opacity: 1; filter: none; background: #3B1D7A; box-shadow: 0 0 0 1.5px #FFC93C, 0 0 6px #FFC93C; }
+.card.size-lane .c-sig { right: 5px; top: 5px; } .card.size-lane .c-sig .sig { width: 14px; height: 14px; }
+.card.size-board .c-sig { right: 4px; top: 4px; } .card.size-board .c-sig .sig { width: 11px; height: 11px; }
+.card.size-detail .c-sig { right: 12px; top: 12px; gap: 5px; } .card.size-detail .c-sig .sig { width: 26px; height: 26px; }
+
+/* detail-only text */
+.card .c-sub { z-index: 3; left: 14px; right: 14px; top: 184px; height: 16px; text-align: center; color: #FFC93C; }
+.card .c-sub span { display: block; width: 100%; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; }
+.card .c-text { z-index: 3; left: 14px; right: 14px; top: 202px; height: 58px; display: flex; align-items: center; justify-content: center; text-align: center; }
+.card .c-text span { display: block; width: 100%; max-height: 58px; overflow: hidden; font-weight: 500; font-size: 13px; line-height: 1.2; color: #FFFFFF; }
+.card .c-text b { color: #22E6FF; font-weight: 800; }
+
+/* preview badge on the guard gem area: gold BIND / red SHATTER */
+.card .c-prev { z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 7px; padding: 1px 3px 2px;
+  border: 2px solid #140A33; box-shadow: 0 0 0 1px #FFF0A8 inset; text-align: center; pointer-events: none; animation: sbPrevPop 0.22s ease-out; }
+.card .c-prev[hidden] { display: none; }
+.card .c-prev b { font-family: 'Dela Gothic One', 'Arial Black', sans-serif; font-weight: 400; font-size: 14px; line-height: 1; }
+.card .c-prev i { font-style: normal; font-weight: 800; font-size: 9px; line-height: 1; letter-spacing: 0.02em; }
+.card .c-prev.bind { background: #FFC93C; color: #2A1060; }
+.card .c-prev.shatter { background: #FF3B5C; color: #FFFFFF; box-shadow: 0 0 0 1px #FFB3C1 inset; }
+.card .c-prev.hit { background: #3B1D7A; color: #FFFFFF; box-shadow: 0 0 0 1px #8C7BFF inset; }
+.card.size-lane .c-prev { right: 1px; bottom: 23px; min-width: 40px; }
+.card.size-board .c-prev { right: 0; bottom: 18px; min-width: 34px; }
+.card.size-board .c-prev b { font-size: 12px; }
+.card.size-hand .c-prev { right: 0; bottom: 16px; min-width: 32px; }
+.card.size-hand .c-prev b { font-size: 11px; }
+.card.size-detail .c-prev { right: 8px; bottom: 50px; min-width: 70px; }
+.card.size-detail .c-prev b { font-size: 22px; } .card.size-detail .c-prev i { font-size: 12px; }
+@keyframes sbPrevPop { from { transform: scale(0.4); } 70% { transform: scale(1.15); } to { transform: scale(1); } }
+
+/* bindable: pulsing gold ring around the card */
+.card.bindable::after { content: ''; position: absolute; inset: -6px; border-radius: 13px; z-index: 0; pointer-events: none;
+  border: 3px solid #FFC93C; box-shadow: 0 0 0 2px #140A33, 0 0 14px 3px rgba(255, 201, 60, 0.85), inset 0 0 10px rgba(255, 240, 168, 0.8);
+  animation: sbBindPulse 0.8s ease-in-out infinite alternate; will-change: transform, opacity; }
+.card.bindable .c-grd { filter: drop-shadow(0 0 4px #FFC93C); }
+@keyframes sbBindPulse { from { opacity: 0.55; transform: scale(0.985); } to { opacity: 1; transform: scale(1.03); } }
+
+/* hold: cyan ribbon across the top, card does not strike this clash */
+.card .c-hold { z-index: 6; left: 50%; top: 22px; transform: translateX(-50%) rotate(-8deg); padding: 1px 7px; border-radius: 4px;
+  background: #22E6FF; border: 2px solid #140A33; color: #140A33; font-size: 11px; letter-spacing: 0.06em; box-shadow: 0 2px 0 #140A33; }
+.card .c-hold[hidden] { display: none; }
+.card.size-hand .c-hold { top: 14px; font-size: 9px; padding: 0 4px; }
+.card.hold .c-art { box-shadow: inset 0 0 0 2px #22E6FF; }
+.card.hold .c-art img { filter: brightness(0.85) saturate(0.9); }
+
+/* loaner: translucent observatory projection with scanlines */
+.card.loaner .c-art img { opacity: 0.72; }
+.card.loaner .c-frame { opacity: 0.78; }
+.card.loaner .c-art { background: radial-gradient(circle at 50% 58%, #7FF6FF 0, #2F5CFF 40%, #1A1050 80%); }
+.card.loaner .c-art::after { background: repeating-linear-gradient(0deg, rgba(34, 230, 255, 0.22) 0 1px, transparent 1px 3px); }
+.card.loaner .c-name span { color: #BFF8FF; }
+
+.card.dim { filter: saturate(0.45) brightness(0.62); }
+.card.face-down { background: transparent; }
+.card .c-back { inset: 0; background: var(--sb-back) center / 100% 100% no-repeat; border-radius: inherit; }
+
+/* tier 3 / drift: shimmer sweep on the frame */
+.card.tier-3 .c-art img, .card.tier-drift .c-art img { filter: drop-shadow(0 0 3px rgba(255, 240, 168, 0.55)); }
+
+/* idle bob for creatures in lanes (motion only, cheap transform) */
+.card.size-lane.kind-creature .c-art img { animation: sbBob 2.4s ease-in-out infinite; will-change: transform; }
+@keyframes sbBob { 0%, 100% { transform: translate(-50%, -50%); } 50% { transform: translate(-50%, -53%); } }
+
+/* icons */
+.sb-icon { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.2em; }
+
+/* the two fx canvases: sky behind everything, fg sparks above the board (styles.css may override) */
+#sky-bg { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; display: block; }
+#fx-fg { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 60; pointer-events: none; display: block; }
+
+/* cut-in band overlay (fx.cutIn) */
+.sb-cutin { position: absolute; inset: 0; overflow: hidden; z-index: 50; pointer-events: auto; contain: strict; }
+.sb-cutin .ci-bg { position: absolute; inset: -20% -10%; transform: skewY(-6deg); background: linear-gradient(100deg, #0B0F2E 0%, var(--ci, #FF2FB3) 30%, #3B1D7A 62%, #0B0F2E 100%);
+  border-top: 4px solid #FFC93C; border-bottom: 4px solid #FFC93C; }
+.sb-cutin .ci-lines { position: absolute; inset: -10% -40%; background: repeating-linear-gradient(174deg, rgba(255,255,255,0) 0 9px, rgba(255,255,255,0.55) 9px 11px, rgba(255,255,255,0) 11px 23px, rgba(255,240,168,0.35) 23px 24px);
+  mix-blend-mode: screen; }
+.sb-cutin .ci-slash { position: absolute; left: -20%; right: -20%; top: 46%; height: 10px; background: #FFFFFF; transform: rotate(-6deg); box-shadow: 0 0 0 3px #FFC93C, 0 0 18px #FFFFFF; }
+.sb-cutin .ci-hero { position: absolute; bottom: -8%; height: 128%; aspect-ratio: 200 / 260; left: 2%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%); }
+.sb-cutin .ci-hero img, .sb-cutin .ci-hero svg, .sb-cutin .ci-hero canvas { width: 100%; height: 100%; display: block; }
+.sb-cutin .ci-name { position: absolute; right: 4%; left: 40%; top: 50%; transform: translateY(-50%); text-align: right;
+  font-family: 'Dela Gothic One', 'Arial Black', sans-serif; font-weight: 400; color: #FFFFFF; line-height: 1.05; letter-spacing: 0.02em;
+  text-shadow: 3px 3px 0 #140A33, -2px -2px 0 #140A33, 2px -2px 0 #140A33, -2px 2px 0 #140A33, 0 0 16px var(--ci, #FF2FB3); }
+.sb-cutin .ci-name small { display: block; font-family: 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', sans-serif; font-weight: 800; color: #FFC93C; letter-spacing: 0.1em; }
+.sb-cutin.flip .ci-hero { left: auto; right: 4%; transform: scaleX(-1); }
+.sb-cutin.flip .ci-name { left: 4%; right: 42%; text-align: left; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card.bindable::after { animation: none; opacity: 1; }
+  .card.size-lane.kind-creature .c-art img { animation: none; }
+  .card .c-prev { animation: none; }
+}
+.sb-reduced .card.bindable::after, .sb-reduced .card.size-lane.kind-creature .c-art img, .sb-reduced .card .c-prev { animation: none; }

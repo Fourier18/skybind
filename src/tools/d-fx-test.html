@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<script>
+  const final = true; // dev copies removed; always the real files
+  document.write('<link rel="stylesheet" href="' + (final ? '../art.css' : 'd-art-dev.css') + '">');
+  for (const f of ['../core.js', '../cards.js', final ? '../art.js' : 'd-art-dev.js', final ? '../fx.js' : 'd-fx-dev.js']) document.write('<script src="' + f + '"><\/script>');
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0B0F2E; }
+  #app { position: relative; z-index: 1; height: 100%; }
+  .board { position: absolute; left: 0; right: 0; top: 100px; height: 280px; display: grid; grid-template-columns: repeat(3, 88px); justify-content: space-evenly; align-content: space-evenly; }
+  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 180px; background: rgba(22,12,70,0.85); border-top: 2px solid #FFC93C; }
+  .top { position: absolute; left: 0; right: 0; top: 40px; height: 52px; background: rgba(22,12,70,0.85); border-bottom: 2px solid #FFC93C; }
+</style></head>
+<body>
+<canvas id="sky-bg"></canvas>
+<div id="app"><div class="top"></div><div class="board"></div><div class="band"></div></div>
+<canvas id="fx-fg"></canvas>
+<script>
+  window.addEventListener('load', () => {
+    const q = new URLSearchParams(location.search);
+    const board = document.querySelector('.board');
+    ['ramspark','bullgrove','twintempest','shellmoon','driftram','stormcrow'].forEach((id, i) => board.appendChild(SB.art.card(id, 'lane', i === 3 ? { bindable: true, preview: { dmg: 2, result: 'bind' } } : {})));
+    SB.fx.init(document.getElementById('sky-bg'), document.getElementById('fx-fg'));
+    const sky = { date: '2026-12-26', moon: { star: q.get('star') || 'gemini', lit: parseFloat(q.get('lit') || '0.92'), phaseAngle: parseFloat(q.get('pa') || '150'), phaseName: 'waxing gibbous' } };
+    SB.fx.setScene({ screen: 'battle', sky, weather: q.get('w') || 'mild' });
+    document.fonts.ready.then(() => { SB.fitAll(); window.__ready = true; });
+  });
+</script>
+</body></html>

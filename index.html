@@ -1178,7 +1178,7 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.3.2';
+  SB.VERSION = '0.3.3';
 
   // ---- Event bus ----
   const handlers = {};
@@ -7321,14 +7321,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     jobs: {}, queue: [], busy: false, failed: {}, errors: [], starting: null, idleTimer: null, conv: {}, switches: []
   };
   function buildGraph(c) {
+    // v0.3.3: the music goes straight to the master; the compressor works on the sound effects only, and a gentle
+    // safety limiter sits after the whole mix (it only touches peaks above -3 dB)
+    const limiter = c.createDynamicsCompressor();
+    setP(limiter.threshold, -3); setP(limiter.knee, 0); setP(limiter.ratio, 20); setP(limiter.attack, 0.003); setP(limiter.release, 0.1);
+    limiter.connect(c.destination);
+    const master = gainN(c, 0.95); master.connect(limiter);
     const comp = c.createDynamicsCompressor();
     setP(comp.threshold, -10); setP(comp.knee, 6); setP(comp.ratio, 5); setP(comp.attack, 0.003); setP(comp.release, 0.2);
-    const master = gainN(c, 0.95); comp.connect(master); master.connect(c.destination);
-    const duck = gainN(c, 1); duck.connect(comp);
+    comp.connect(master);
+    const duck = gainN(c, 1); duck.connect(master);
     const cueG = gainN(c, 1); cueG.connect(duck);           // v0.3.2 dawn / clock-warning cue: a level dip, no beat sync
     const musicG = gainN(c, 0); musicG.connect(cueG);
     const sfxG = gainN(c, 0); sfxG.connect(comp);
-    return { comp, master, duck, cueG, musicG, sfxG };
+    return { comp, limiter, master, duck, cueG, musicG, sfxG };
   }
   function volGain(v, base) { return base * v * v; }
   function applyVolume(now) {
@@ -7516,7 +7522,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
   function syncLayers() {
     if (!E.ctx || !E.nodes || !E.nodes.cueG) return;
     const c = E.ctx, now = c.currentTime;
-    const target = (E.flags.dawn ? 0.8 : 1) * (E.flags.clock ? 0.6 : 1);
+    const target = (E.flags.dawn ? 0.85 : 1) * (E.flags.clock ? 0.75 : 1);
     try { E.nodes.cueG.gain.cancelScheduledValues(now); E.nodes.cueG.gain.setTargetAtTime(target, now, 0.12); } catch (e) { /* ignore */ }
   }
   function applyStorm() {
@@ -7604,8 +7610,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       const dk = DUCK[name];
       if (dk && E.cur) {
         const d = E.nodes.duck.gain;
-        holdAndRamp(d, t, dk[0], 0.03);
-        d.setTargetAtTime(1, t + dk[1], 0.25);
+        holdAndRamp(d, t, Math.max(0.75, dk[0]), 0.12);   // shallow, slow dips under effects
+        d.setTargetAtTime(1, t + Math.max(0.2, dk[1]), 0.4);
       }
     } catch (e) { /* never throw into the game */ }
   }

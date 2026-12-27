@@ -108,6 +108,7 @@
     if (UI.cur && UI.cur.cleanup) tryf('cleanup', () => UI.cur.cleanup());
     if (!screens[screen]) screen = 'home';
     UI.stage.innerHTML = '';
+    UI.coachOpen = false;
     UI.stage.className = 'stage scr-' + screen;
     UI.stage.scrollTop = 0;
     const cur = { screen, params: params || {}, timers: [] };
@@ -133,7 +134,33 @@
   function heroOrder() { return (SB.HERO_ORDER || Object.keys(SB.HEROINES)).filter(id => SB.HEROINES[id]); }
   // playable leaders, and whether one is open (unlockRuns 0 = from the start, else after that many finished expeditions)
   function leaderIds() { return heroOrder().filter(id => SB.HEROINES[id].playable); }
-  function leaderOpen(st, id) { const H = SB.HEROINES[id]; return !!(H && H.playable && (!(H.unlockRuns | 0) || (st.unlocked && st.unlocked[id]))); }
+  function leaderOpen(st, id) { const H = SB.HEROINES[id]; return !!(H && H.playable && ((!(H.unlockRuns | 0) && !(H.unlockStage | 0)) || (st.unlocked && st.unlocked[id]))); }
+  // v0.3.0: leaders unlock on the Sky Circuit (unlockStage = stage beaten), Mizore also after 3 finished runs
+  function syncUnlocks(st) {
+    const out = [];
+    leaderIds().forEach(id => {
+      const H = SB.HEROINES[id];
+      if (leaderOpen(st, id)) return;
+      if (((H.unlockStage | 0) && (st.ladder.cleared | 0) >= H.unlockStage) || ((H.unlockRuns | 0) && (st.expeditionsDone | 0) >= H.unlockRuns)) { st.unlocked[id] = true; out.push(id); }
+    });
+    if (out.length) SB.meta.save();
+    return out;
+  }
+  function unlockNote(id) { const H = SB.HEROINES[id] || {}; return H.unlockStage ? 'beat stage ' + H.unlockStage + (H.unlockRuns ? ' or finish ' + H.unlockRuns + ' runs' : '') : ''; }
+  function deckPower() { return Math.round(tryf('deckRating', () => SB.cards.deckRating(SB.meta.deckInstances()), 0) || 0); }
+  function circuitNow() { const st = meta(); return tryf('pickBoss', () => SB.expedition.pickBoss(st.ladder.cleared | 0, deckPower(), st.leader), null); }
+  function bossName(exp) { return firstName((exp && exp.boss && exp.boss.leader) || 'tomoe'); }
+  // v0.3.0 one-time catch-up for saves from older versions: count runs and boss wins already in the play log
+  function migrateProgress() {
+    const st = meta(); if (st.migr030) return [];
+    st.migr030 = 1;
+    let q = []; try { q = JSON.parse(localStorage.getItem('skybind.playlog.queue.v1') || '[]') || []; } catch (e) { q = []; }
+    const exps = q.map(x => x && x.rec).filter(r => r && r.kind === 'expedition');
+    st.expeditionsDone = Math.max(st.expeditionsDone | 0, exps.length);
+    if ((st.ladder.cleared | 0) === 0 && exps.some(r => r.result === 'complete')) st.ladder.cleared = 1;
+    SB.meta.save();
+    return syncUnlocks(st);
+  }
   // Title: the troupe as slanted idol panels side by side
   function troupeSpread(ids) {
     const one = tryf('shot', () => SB.art.shot('troupe'), null);
@@ -153,13 +180,23 @@
     side.appendChild(fit(H.name, { max: 19, min: 12, lines: 1, cls: 'dela hb-name', short: firstName(lead) }));
     side.appendChild(fit(H.role + ', ' + H.age, { max: 13, min: 12, lines: 2, cls: 'hb-role' }));
     if (H.move) side.appendChild(fit('Finisher: ' + H.move, { max: 13, min: 12, lines: 2, cls: 'gold hb-move' }));
-    side.appendChild(fit('The troupe', { max: 12, min: 12, lines: 1, cls: 'hb-kicker' }));
+    side.appendChild(fit('The troupe · tap a friend to lead', { max: 12, min: 12, lines: 1, cls: 'hb-kicker' }));
     const tr = h('div', 'hb-troupe');
     heroOrder().forEach(id => {
-      const c = h('div', 'hb-chip' + (id === lead ? ' lead' : ''));
+      const open = leaderOpen(st, id), H2 = SB.HEROINES[id] || {};
+      const c = h('div', 'hb-chip' + (id === lead ? ' lead' : '') + (open ? '' : ' locked'));
       c.style.setProperty('--hc', heroCol(id)[0]);
+      c.setAttribute('role', 'button'); c.tabIndex = 0;
+      c.setAttribute('aria-label', open ? 'Lead with ' + firstName(id) : firstName(id) + ', locked: ' + unlockNote(id));
       c.appendChild(h('div', 'hb-chip-face', portrait(id, 'idle', 'face')));
-      c.appendChild(fit(firstName(id), { max: 12, min: 12, lines: 1, cls: 'hb-chip-name' }));
+      c.appendChild(fit(open ? firstName(id) : firstName(id) + ' · Stage ' + (H2.unlockStage || ''), { max: 12, min: 12, lines: 1, cls: 'hb-chip-name' }));
+      const pick = () => {
+        if (!open) { sfx('error'); radioSay(firstName(id) + ' joins as a leader when you ' + unlockNote(id) + '.'); return; }
+        if (id === st.leader) return;
+        st.leader = id; SB.meta.save(); SB.log.record('setting', { setting: 'leader', value: id }); sfx('tap');
+        UI.go(UI.cur.screen === 'home' ? 'home' : UI.cur.screen, { radio: firstName(id) + ' now leads your deck. Her Finisher: ' + H2.move + '.' });
+      };
+      c.addEventListener('click', pick); c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
       tr.appendChild(c);
     });
     side.appendChild(tr);
@@ -167,7 +204,7 @@
     return b;
   }
   // Fight screen: leader strips in the free margins above and below the board (never over it)
-  const FOE_ROLE = { nyx: 'Rival', tomoe: 'Champion' };
+  const FOE_ROLE = { nyx: 'Friendly rival', tomoe: 'Troupe champion', vivi: 'Friendly rival', mizore: 'Friendly rival' };
   function heroStrip(id, side, line) {
     const H = SB.HEROINES[id] || { name: id };
     const s = h('div', 'bt-hero bt-hero-' + side);
@@ -209,8 +246,10 @@
   }
   // Rival and boss intro: the foe large before the first turn (tap to skip; the fight has not started yet)
   const FOE_LINES = {
-    nyx: ['Rival battle', 'I hunt eclipses. Tonight I hunt you.'],
-    tomoe: ['Champion battle', 'Ranked number one. Earn this dawn.']
+    nyx: ['Friendly rival battle', 'Friends off stage, rivals on it. Show me what you\u2019ve caught.'],
+    tomoe: ['Troupe champion battle', 'Ranked number one in our troupe. Earn this dawn, friend.'],
+    vivi: ['Friendly rival battle', 'The stars say tonight\u2019s show is mine. Prove them wrong!'],
+    mizore: ['Friendly rival battle', 'Live on the night radio: you versus me. No hard feelings, okay?']
   };
   const WIN_LINES = { vivi: 'The stars called it. Encore!', mizore: 'And that\u2019s a wrap, night owls!' };
   function versusIntro(ctx) {
@@ -245,6 +284,7 @@
   }
 
   // A Mizore radio line in the radio bar of a normal screen (top of the screen, never over a board).
+  function radioSay(text) { const old = UI.stage.querySelector('.home .radio-bar, .home .radio'); const home = UI.stage.querySelector('.home'); if (!home) return; if (old) old.remove(); const top = home.querySelector('.home-top'); const rb = radioBar(text); if (top && top.nextSibling) home.insertBefore(rb, top.nextSibling); else home.appendChild(rb); }
   function radioBar(text) {
     const bar = h('div', 'radio');
     bar.innerHTML = '<div class="radio-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle', 'face')) || '') + '</div>';
@@ -299,9 +339,24 @@
     el.innerHTML = '<div class="tut-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'booth', 'tall')) || '') + '</div>';
     const box = h('div', 'speech panel');
     const nm = h('div', 'speech-name'); nm.appendChild(fit('Mizore Kanda · night radio', { max: 14, min: 12, lines: 1 })); box.appendChild(nm);
-    const ln = h('div', 'speech-line'); ln.appendChild(fit("Signal's live. A wild Ramspark, right outside the dome!", { max: 20, min: 14, lines: 3 })); box.appendChild(ln);
+    const LINES = [
+      'Signal\u2019s live! Welcome to Skybind. I\u2019m Mizore, the night radio DJ of our idol troupe.',
+      'We four girls tour under the real sky and catch the creatures that roam it. Today\u2019s Sun, Moon and weather change what you meet.',
+      'You build a deck of creatures, battle in three lanes, and climb the Sky Circuit: our troupe\u2019s friendly tournament. We\u2019re friends, but on stage we play to win!',
+      'A wild Ramspark, right outside the dome! I\u2019ll show you how to catch it, one tap at a time.'
+    ];
+    let li = 0;
+    const ln = h('div', 'speech-line'); const lt = fit(LINES[0], { max: 18, min: 13, lines: 4 }); ln.appendChild(lt); box.appendChild(ln);
+    const step = h('div', 'speech-step dim'); const stt = fit('1 of ' + LINES.length, { max: 12, min: 12, lines: 1 }); step.appendChild(stt); box.appendChild(step);
     el.appendChild(box);
-    el.appendChild(btn("Let's catch it", { cls: 'primary big', id: 'tut-go', max: 20, onClick: () => startTutorialFight() }));
+    const row = h('div', 'row2 tut-row');
+    const skip = btn('Skip to the catch', { cls: 'small', id: 'tut-skip', max: 14, onClick: () => startTutorialFight() });
+    const next = btn('Next', { cls: 'primary big', id: 'tut-go', max: 20, onClick: () => {
+      if (li >= LINES.length - 1) { startTutorialFight(); return; }
+      li++; setFit(lt, LINES[li]); setFit(stt, (li + 1) + ' of ' + LINES.length);
+      if (li === LINES.length - 1) { setBtn(next, 'Let\u2019s catch it'); skip.classList.add('hidden'); }
+    } });
+    row.appendChild(skip); row.appendChild(next); el.appendChild(row);
     UI.stage.appendChild(el);
   };
   function startTutorialFight() {
@@ -316,6 +371,10 @@
   // HOME: the daily sky card
   // =====================================================================
   screens.home = function (cur) {
+    const stale = settleStale();
+    const caught = migrateProgress();
+    if (stale && (stale.clear || stale.newLeaders.length)) { UI.go('stageclear', stale); return; }
+    if (caught.length) { UI.go('stageclear', { newLeaders: caught }); return; }
     music('home');
     const st = meta();
     const sky = skyToday();
@@ -336,11 +395,17 @@
     if (UI.cur.params.radio) wrap.appendChild(radioBar(UI.cur.params.radio));
 
     const scroll = h('div', 'home-scroll');
+    const help = h('div', 'row2 home-help');
+    help.appendChild(btn('How to play', { cls: 'cyan small', id: 'howto', max: 15, onClick: () => UI.go('howto', { from: 'home' }) }));
+    help.appendChild(btn('Change leader', { cls: 'gold small', id: 'leader', max: 15, onClick: () => UI.go('deck') }));
+    scroll.appendChild(help);
     scroll.appendChild(heroBanner());
+    scroll.appendChild(circuitPanel());
     const card = h('div', 'skycard panel ornate');
     if (sky) {
       const wd = tryf('weekday', () => new Date(sky.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' }), '');
       const date = h('div', 'sc-date'); date.appendChild(fit(wd + ' ' + U.shortDate(sky.date), { max: 24, min: 14, lines: 1, cls: 'dela' })); card.appendChild(date);
+      card.appendChild(skyExplain(sky, wx));
       // Sun and Moon rows
       const row = (body, glyph, signs, extra, extraIcon) => {
         const r = h('div', 'sc-row');
@@ -355,8 +420,10 @@
         return r;
       };
       card.appendChild(row('Sun', '<span class="sun-g"></span>', sky.sun));
+      card.appendChild(fit('The Sun moves one sign a month. Season is the sign by the calendar; Stars is the real constellation behind it.', { max: 12, min: 12, lines: 3, cls: 'dim sc-cap' }));
       const phase = 'moon-' + String(sky.moon.phaseName || '').replace(/\s+/g, '-');
       card.appendChild(row('Moon', '<span class="moon-g">' + icon(phase) + '</span>', sky.moon, cap(sky.moon.phaseName) + ' · ' + Math.round((sky.moon.lit || 0) * 100) + '% lit', icon(phase)));
+      card.appendChild(fit('The Moon changes sign every two or three days. Creatures you catch carry its signs (two matching halves make a Drift form when merged), and its stars make one element cost 1 less.', { max: 12, min: 12, lines: 4, cls: 'dim sc-cap' }));
       // planets
       const pl = h('div', 'sc-planets');
       (sky.planets || []).forEach(p => {
@@ -367,6 +434,7 @@
         pl.appendChild(c);
       });
       card.appendChild(pl);
+      card.appendChild(fit('Planets marked Rx are retrograde (they seem to move backwards), which bends some fight rules. Today\u2019s sky effects below lists each one.', { max: 12, min: 12, lines: 3, cls: 'dim sc-cap' }));
       // drift gauge + roaming
       const dr = h('div', 'sc-drift');
       dr.innerHTML = driftGauge(sky);
@@ -468,11 +536,164 @@
     UI.stage.appendChild(wrap);
     cur.cleanup = () => cleanupTimers(cur);
   };
+
+  // v0.3.0 Home: the Sky Circuit (boss ladder) with the Deck Power gate in plain words
+  function circuitPanel() {
+    const st = meta(), c = circuitNow(), power = deckPower();
+    const p = h('div', 'circuit panel ornate');
+    if (!c) return p;
+    const stg = c.next.stage, total = SB.LADDER.length;
+    p.appendChild(fit('Sky Circuit · ' + (stg <= total ? 'Stage ' + stg + ' of ' + total : 'Encore ' + (stg - total)), { max: 16, min: 12, lines: 1, cls: 'dela gold' }));
+    p.appendChild(fit('The troupe\u2019s friendly tournament. Each stage ends with a boss fight against one of your friends. Stages beaten: ' + (st.ladder.cleared | 0) + '.', { max: 13, min: 12, lines: 3 }));
+    const row = h('div', 'cp-row');
+    row.appendChild(h('div', 'cp-face', portrait(c.next.leader, 'idle', 'face')));
+    const tx = h('div', 'cp-text');
+    tx.appendChild(fit('Next boss: ' + (SB.HEROINES[c.next.leader] || {}).name + ' at the ' + c.next.place, { max: 14, min: 12, lines: 2, cls: 'cyan' }));
+    const need = c.next.need, pct = need ? Math.min(100, Math.round(power / need * 100)) : 100;
+    tx.appendChild(fit('Your Deck Power: ' + power + (need ? ' of ' + need + ' needed' : ''), { max: 14, min: 12, lines: 1, cls: c.next.ready ? 'gold' : '' }));
+    const bar = h('div', 'cp-bar' + (c.next.ready ? ' ready' : '')); bar.appendChild(h('div', 'cp-fill')); bar.firstChild.style.width = pct + '%'; tx.appendChild(bar);
+    row.appendChild(tx); p.appendChild(row);
+    if (c.next.ready) p.appendChild(fit('You\u2019re strong enough. Win an expedition\u2019s boss fight to clear this stage.', { max: 13, min: 12, lines: 2, cls: 'gold' }));
+    else p.appendChild(fit('Not yet: this stage opens at Deck Power ' + need + '. Until then, expeditions end with a rematch against ' + firstName(c.leader) + '. Grow your power by catching creatures (they replace loaners) and merging copies into tier 2 and 3.', { max: 13, min: 12, lines: 4 }));
+    return p;
+  }
+  // The sky card's first block: what today's sky and weather do, in plain words
+  function skyExplain(sky, wx) {
+    const box = h('div', 'sc-explain');
+    box.appendChild(fit('What today\u2019s sky does in your game', { max: 14, min: 12, lines: 1, cls: 'gold' }));
+    const roamEl = sky.roamElement, lin = roamEl && SB.LINEAGE_BY_ELEMENT[roamEl];
+    const lines = [];
+    lines.push(lin ? 'You\u2019ll meet more ' + label(lin) + ' creatures (' + roamEl + ') on expeditions today.' : 'Every kind of creature roams evenly today.');
+    lines.push(sky.discountElement ? cap(sky.discountElement) + ' cards cost 1 less Starlight in fights.' : 'No card costs less today (the Moon is among the stars of Ophiuchus).');
+    const fav = (SB.battle.WEATHER_FAVOURS || {})[wx && wx.kind];
+    const live = !!tryf('weather.status', () => SB.weather.status(today()).live, false);
+    lines.push((fav ? 'Weather (' + wx.kind + '): ' + fav + ' creatures get +1 power.' : 'Calm weather: both sides start fights with 1 extra card.') + (live ? '' : ' Set your location in the weather box below for your real weather.'));
+    lines.push('The full list is in Today\u2019s sky effects, under this card.');
+    lines.forEach(t => box.appendChild(fit('\u2022 ' + t, { max: 13, min: 12, lines: 3 })));
+    return box;
+  }
+
+  // ---- walkthrough: coach cards, once each (Settings > Replay the walkthrough shows them again) ----
+  function coach(key, steps, done) {
+    const st = meta(); st.coachSeen = st.coachSeen || {};
+    steps = (steps || []).filter(Boolean);
+    if (st.coachSeen[key] || !steps.length || !UI.stage) { if (done) done(); return false; }
+    st.coachSeen[key] = 1; SB.meta.save();
+    UI.coachOpen = true;
+    let i = 0, hi = null;
+    const ov = h('div', 'coach');
+    const card = h('div', 'coach-card');
+    ov.appendChild(card); UI.stage.appendChild(ov);
+    const unhi = () => { if (hi) hi.classList.remove('coach-hi'); hi = null; };
+    const close = () => { unhi(); ov.remove(); UI.coachOpen = false; if (done) done(); };
+    const show = () => {
+      const sp = steps[i]; unhi();
+      const t = typeof sp.target === 'function' ? tryf('coach.target', sp.target, null) : (sp.target ? UI.stage.querySelector(sp.target) : null);
+      if (t) { try { t.scrollIntoView({ block: 'center' }); } catch (e) { /* old browser */ } t.classList.add('coach-hi'); hi = t; }
+      card.innerHTML = '';
+      const head = h('div', 'coach-head');
+      if (sp.face) head.appendChild(h('div', 'coach-face', portrait(sp.face, 'idle', 'face')));
+      head.appendChild(fit((steps.length > 1 ? (i + 1) + ' of ' + steps.length + ' · ' : '') + sp.title, { max: 15, min: 12, lines: 2, cls: 'gold coach-title' }));
+      card.appendChild(head);
+      card.appendChild(fit(sp.text, { max: 15, min: 12, lines: 7, cls: 'coach-text' }));
+      const row = h('div', 'row2 coach-btns');
+      if (i < steps.length - 1) {
+        row.appendChild(btn('Skip the tour', { cls: 'small', id: 'coach-skip', max: 14, onClick: close }));
+        row.appendChild(btn('Next', { cls: 'primary', id: 'coach-next', max: 15, onClick: () => { i++; show(); } }));
+      } else row.appendChild(btn('Got it', { cls: 'primary', id: 'coach-done', max: 15, onClick: close }));
+      card.appendChild(row);
+      let low = true;
+      if (t) { const r = t.getBoundingClientRect(), root = UI.stage.getBoundingClientRect(); low = (r.top + r.height / 2 - root.top) < root.height / 2; }
+      ov.classList.toggle('top', !low);
+      refit(card);
+    };
+    show();
+    return true;
+  }
+  function coachP(key, steps) { return new Promise(res => coach(key, steps, res)); }
+  function homeCoach() {
+    if (!meta().tutorialDone) return;
+    const lead = meta().leader;
+    coach('home', [
+      { title: 'Welcome home', face: 'mizore', text: 'This is Home. Here\u2019s a quick tour of what each part means. You can open How to play any time from Home or Settings.', target: '[data-id="howto"]' },
+      { title: 'Your leader and the troupe', face: lead, text: 'Your leader brings her Finisher into every fight. The four of you are friends in one idol troupe. Tap a friend to make her your leader once she\u2019s unlocked.', target: '.hero-banner' },
+      { title: 'The Sky Circuit: your goal', face: 'tomoe', text: 'Climb the troupe\u2019s friendly tournament. Each expedition ends with a boss fight against one of your friends. Beat her to clear the stage, win Skyglass and a trophy creature, and unlock new leaders.', target: '.circuit' },
+      { title: 'Deck Power keeps it balanced', face: 'tomoe', text: 'A new stage only opens when your Deck Power reaches its number, so the next boss always matches your strength. Catch creatures and merge copies to raise it.', target: '.cp-bar' },
+      { title: 'Today\u2019s real sky', face: 'vivi', text: 'The Sun, Moon and planets are computed on your phone for today. The first box says in plain words what they do to your game: what roams, what costs less, which element gets stronger.', target: '.sc-explain' },
+      { title: 'Live weather', face: 'mizore', text: 'Tap Use my location or search your city. Rain, sun, wind and the rest each boost one element by +1 power in fights.', target: '.weather' },
+      { title: 'Start here', face: 'mizore', text: 'Tap Daily expedition: a short trip across a star map with wild fights to catch creatures, a rival, a shrine, and the boss at the end. One daily a day; free expeditions after it.', target: '[data-id="daily"]' }
+    ]);
+  }
+  function mapCoach(exp) {
+    const B = exp.boss;
+    coach('map', [
+      { title: 'The star map', face: 'mizore', text: 'Each expedition is a path of stars. The lit buttons at the bottom are the stars you can travel to next. Pick one.', target: '.mf-row' },
+      { title: 'What the stars mean', face: 'mizore', text: 'Wild fight: catch creatures with Bind. Storm front: a wild fight in a storm. Rival: a friend from the troupe tests your deck. Star shrine: heal or take a reward.' },
+      { title: 'Your health carries over', face: 'mizore', text: 'Your leader\u2019s health carries from fight to fight on this trip. Wild wins and shrines heal you, and you rest at the gate before the boss.' },
+      { title: 'The boss waits at the top', face: B ? B.leader : 'tomoe', text: B ? (B.rematch ? 'This run ends with a rematch against ' + firstName(B.leader) + '. Grow your Deck Power to open the next stage.' : 'This run ends at Stage ' + B.stage + ': ' + firstName(B.leader) + ' at the ' + B.place + '. Beat her to clear the stage.') : 'The run ends with a boss fight.' }
+    ]);
+  }
+  function fightCoach(ctx) {
+    const lead = ctx.s.p.leader, F = (SB.battle.FINISHERS || {})[lead] || {};
+    if (ctx.wild) return coachP('fight-wild', [
+      { title: 'Your hand', face: 'mizore', text: 'Each card shows its Starlight cost (top left), Power (bottom left: how hard it hits) and Guard (bottom right: how much damage it can take). Press and hold a card to read it.', target: () => ctx.els.row },
+      { title: 'Starlight pays for cards', face: 'mizore', text: 'You get 1 Starlight on turn 1, 2 on turn 2, and so on up to 6. It refills each turn, so spend it.', target: '.bb-star' },
+      { title: 'Lanes and Clash!', face: 'mizore', text: 'Tap a card, then one of your three lanes. Then tap Clash!: creatures facing each other hit at the same time, and a creature facing an empty lane hits the leader.', target: () => ctx.els.clash },
+      { title: 'The clock and dawn', face: 'mizore', text: 'The ring on Clash! is a turn clock: when it runs out, it clashes for you. Every fight ends at dawn (top of the screen). Wild creatures flee at dawn, so catch them first.', target: '.tb-dawn' },
+      ctx.els.bindSlot ? { title: 'Bind to catch', face: 'mizore', text: 'Hit a wild creature until its Guard is half or less: it glows gold. Then tap Bind (costs 1 Starlight). At 0 Guard it shatters and is lost, so tap your own creature to Hold it back when one more hit would be too much.', target: () => ctx.els.bindSlot } : null,
+      { title: firstName(lead) + '\u2019s Finisher', face: lead, text: 'This circle is your leader\u2019s Finisher meter. Dealing and taking damage fills it to 10. When it glows, tap it: ' + (F.move || 'her Finisher') + ', ' + (F.text || '') , target: '.bb-face' }
+    ]);
+    if (ctx.mode === 'rival' || ctx.mode === 'boss') return coachP(ctx.mode === 'boss' ? 'fight-boss' : 'fight-rival', [
+      { title: ctx.mode === 'boss' ? 'Boss fight' : 'Friendly rival fight', face: ctx.s.e.leader, text: firstName(ctx.s.e.leader) + ' is your friend from the troupe. On stage she leads her own deck against yours. ' + (ctx.mode === 'boss' && ctx.exp && ctx.exp.boss ? (ctx.exp.boss.rematch ? 'This is a rematch; win it for Skyglass while you grow your Deck Power.' : 'Win to clear Stage ' + ctx.exp.boss.stage + ' of the Sky Circuit.') : '') },
+      { title: 'How to win', face: ctx.s.e.leader, text: 'Each leader has 20 health. Bring hers to 0, or have more health than her at dawn (turn 8). A tie at dawn goes to her.', target: '.tb-dawn' },
+      { title: 'Read her card backs', face: ctx.s.e.leader, text: 'Her face-down cards show which lanes she will play into, never what. Block those lanes, or hit her leader through the open ones.' },
+      { title: 'Save your Finisher', face: lead, text: (F.move || 'Your Finisher') + ': ' + (F.text || '') + ' Fire it when it does the most, for example when her lanes are full.', target: '.bb-face' }
+    ]);
+    return Promise.resolve();
+  }
+
+  // =====================================================================
+  // HOW TO PLAY: the whole game in plain words (Home and Settings)
+  // =====================================================================
+  screens.howto = function (cur, params) {
+    music('home');
+    const from = params.from || 'home';
+    const wrap = h('div', 'howto');
+    wrap.appendChild(header('How to play', from, from === 'settings' ? 'Settings' : 'Home'));
+    const scroll = h('div', 'set-scroll');
+    const T = SB.LADDER.map(L => 'Stage ' + L.stage + ', ' + L.place + ': ' + firstName(L.boss) + ' (opens at Deck Power ' + L.needPower + ')').join('. ');
+    const FN = SB.battle.FINISHERS || {};
+    const S = [
+      ['The goal', ['You lead a touring idol troupe of four friends: Vivi, Mizore, Nyx and Tomoe. You catch sky creatures, build a deck of 20 cards, and climb the Sky Circuit, the troupe\u2019s friendly tournament.', 'The girls are friends. In the Sky Circuit they also play rivals and bosses, so you fight decks led by your own friends.']],
+      ['The Sky Circuit and Deck Power', ['Each expedition ends with a boss fight. Win your first fight against a stage\u2019s boss to clear the stage: you get Skyglass and a trophy creature, and some stages unlock a new leader.', T + '. After that, Encore stages keep climbing.', 'Deck Power is the strength of your deck (shown on Home and on the Deck screen). The next stage opens only when your Deck Power reaches its number, so a boss never outclasses you. Until then, expeditions end with a rematch of the last boss you beat.', 'To raise Deck Power: catch creatures (each one replaces a weaker loaner card), merge two copies into a tier 2, two tier 2s into a tier 3, and put your best cards in your deck.']],
+      ['Leaders', ['Vivi leads from the start. Mizore unlocks when you clear Stage 1 or finish 3 expeditions, Nyx when you clear Stage 2, and Tomoe when you clear Stage 4. Tap a friend in the troupe on Home, or use the Deck screen, to switch.', Object.keys(FN).map(id => firstName(id) + ': ' + FN[id].move + ', ' + FN[id].text).join(' ')]],
+      ['Today\u2019s sky', ['The real Sun, Moon and planets are computed on your phone for today\u2019s date. The first box on the sky card says what they do: which creatures roam more, which element costs 1 less Starlight, and what the weather boosts.', 'Season signs follow the calendar; Star signs are the real constellations, 13 with Ophiuchus. The gap between them is the Drift. Sky events such as full moons, eclipses and meteor showers change fights on their day. Today\u2019s sky effects lists every effect with its number.']],
+      ['Live weather', ['Tap Use my location or search your city on Home. Clear or hot: fire +1 power. Clouds or fog: earth +1. Rain or snow: water +1. Wind or storm: air +1. Calm: both sides start with 1 extra card.']],
+      ['Expeditions', ['Daily expedition: once a day, builds your streak and has a Sky Bounty. Free expeditions open after the daily.', 'On the star map, tap one of the lit stars to travel. Wild fight and Storm front: catch creatures. Rival: a friend tests your deck. Star shrine: heal or take a reward. Boss: the end of the run.', 'Your health carries from fight to fight. Wild wins and shrines heal you. At the end you keep up to 3 of the creatures you caught.']],
+      ['Fights', ['Each side has three lanes. Tap a card, then a lane (or a target for a tactic), then tap Clash!. Both sides reveal and strike at the same time.', 'Cards: Starlight cost top left, Power bottom left, Guard bottom right. Press and hold a card to read it.', 'Starlight: 1 on turn 1, one more each turn, up to 6. It refills every turn.', 'In a lane, the two creatures hit each other. A creature facing an empty lane hits the enemy leader.', 'Elements: water beats fire, fire beats air, air beats earth, earth beats water, for +2 damage.', 'A turn clock runs from your second expedition: when the ring empties, it clashes for you. Every fight ends at dawn. In rival and boss fights, more health at dawn wins.']],
+      ['Catching', ['Wild creatures can be caught. Bring one\u2019s Guard to half or less (it glows gold), then tap Bind. Bind costs 1 Starlight and never misses a glowing creature.', 'A creature at 0 Guard shatters and is lost. Tap your own creature to Hold it: it takes hits but doesn\u2019t strike that turn.']],
+      ['The Finisher circle', ['The round portrait at the bottom left is your leader\u2019s Finisher meter. Dealing and taking damage fills it to 10. When it glows, tap it and it fires first in the next Clash. Bosses start you part-charged after you rest at the gate.']],
+      ['Merging and the Observatory', ['In the Observatory, tap a card and then a lit partner to merge two copies into the next tier. Two tier 2s with matching sky halves make the rare Drift form. The Sky Album shows which halves you have.']]
+    ];
+    S.forEach(([title, paras]) => {
+      const p = h('div', 'set-sec panel');
+      p.appendChild(fit(title, { max: 15, min: 12, lines: 2, cls: 'gold dela-s' }));
+      paras.forEach(t => p.appendChild(fit(t, { max: 14, min: 12, lines: 8, cls: 'howto-p' })));
+      scroll.appendChild(p);
+    });
+    const end = h('div', 'set-sec panel');
+    end.appendChild(btn('Replay the walkthrough', { cls: 'gold small', id: 'replay', max: 16, onClick: () => { meta().coachSeen = {}; SB.meta.save(); UI.go('home', { radio: 'Walkthrough reset: each screen shows its tour again.' }); } }));
+    scroll.appendChild(end);
+    wrap.appendChild(scroll);
+    UI.stage.appendChild(wrap);
+  };
+
   function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
+  { const _home = screens.home; screens.home = function (cur, params) { _home(cur, params); if (UI.cur === cur && UI.stage.querySelector('.home')) setTimeout(() => { if (UI.cur === cur) homeCoach(); }, 300); }; }
   // Re-render the home screen in place (keeps the scroll), e.g. when live weather arrives.
   function rerenderHome(cur) {
-    if (UI.cur !== cur || cur.screen !== 'home') return;
+    if (UI.cur !== cur || cur.screen !== 'home' || UI.coachOpen) return;
     const sc = UI.stage.querySelector('.home-scroll');
     const top = sc ? sc.scrollTop : 0;
     UI.go('home', cur.params);
@@ -812,6 +1033,7 @@
   function startExpedition(daily) {
     const st = meta();
     if (st.current && !st.current.done) { UI.go('map'); return; }
+    settleStale();
     if (daily && SB.meta.dailyDone()) return;
     const sky = skyToday(), wx = weatherToday();
     const deck = SB.meta.deckInstances();
@@ -822,6 +1044,7 @@
     if (!exp) { warn('startExpedition', 'expedition.create failed'); return; }
     exp._index = expIndex();
     exp._weather = wx.kind;
+    exp.boss = tryf('pickBoss', () => SB.expedition.pickBoss(st.ladder.cleared | 0, deckPower(), st.leader), null);
     SB.meta.setCurrent(exp);
     sfx('coin');
     UI.go('skybrief', { fresh: true });   // what today's sky and weather do on this run, then the map
@@ -892,7 +1115,8 @@
     ftop.appendChild(oddsB);
     foot.appendChild(ftop);
     const row = h('div', 'mf-row');
-    const NAMES = { wild: 'Wild fight', rival: 'Rival: Nyx', shrine: 'Star shrine', storm: 'Storm front', boss: 'Boss: Tomoe' };
+    const rivalId = exp.boss ? (['nyx', 'mizore', 'vivi', 'tomoe'].find(id => id !== exp.boss.leader && id !== meta().leader) || 'nyx') : 'nyx';
+    const NAMES = { wild: 'Wild fight', rival: 'Rival: ' + firstName(rivalId), shrine: 'Star shrine', storm: 'Storm front', boss: (exp.boss && exp.boss.rematch ? 'Rematch: ' : 'Boss: ') + bossName(exp) };
     const sides = choiceNodes.length === 2 ? ['Left', 'Right'] : choiceNodes.length === 3 ? ['Left', 'Middle', 'Right'] : [];
     const dupes = choiceNodes.some((n, i) => choiceNodes.findIndex(m => m.type === n.type) !== i);
     choiceNodes.forEach((nd, i) => row.appendChild(btn((dupes && sides[i] ? sides[i] + ': ' : '') + (NAMES[nd.type] || cap(nd.type)), { short: NAMES[nd.type] || cap(nd.type), cls: nd.type === 'boss' ? 'primary' : nd.type === 'shrine' ? 'gold' : nd.type === 'rival' ? 'magenta' : '', id: 'node-' + nd.id, max: 15, onClick: () => pickNode(exp, nd) })));
@@ -1016,16 +1240,17 @@
     dawn: 'See \u201cDawn\u201d up top? When it reaches 0 the wild ones flee. Bind them before sunrise!',
     finisher: 'Damage fills Vivi\u2019s meter. When her portrait glows, tap it for her Finisher!',
     sky: 'Sky effects are on! Tap the gold Sky line between the lanes to see them.',
-    rival: 'Nyx\u2019s card backs show where she\u2019ll play, never what. Most health at dawn wins.'
+    rival: 'Her card backs show which lanes she\u2019ll play, never what. Most health at dawn wins.'
   };
   const TUT = {
-    card: 'Tap the Bullmoss card in your hand.',
-    lane: 'Now tap the glowing lane.',
-    clash: 'Hit Clash! Both sides strike at once.',
-    bind: 'It\u2019s weak! Tap the Bind card, quick!',
+    card: 'Tap the Bullmoss card in your hand. Top left is its Starlight cost.',
+    lane: 'Now tap the glowing lane to send Bullmoss there.',
+    clash: 'Tap Clash! Creatures facing each other hit at once.',
+    bind: 'It glows gold: Guard at half or less. Tap Bind to catch it!',
     wait: 'Keep going: play a card and Clash.'
   };
 
+  { const _map = screens.map; screens.map = function (cur, params) { _map(cur, params); if (UI.cur === cur && UI.stage.querySelector('.mf-row') && meta().current) setTimeout(() => { if (UI.cur === cur) mapCoach(meta().current); }, 300); }; }
   screens.battle = function (cur, params) {
     const s0 = params.resume ? params.resume : tryf('battle.create', () => SB.battle.create(params.cfg), null);
     if (!s0) { UI.go('home'); return; }
@@ -1063,6 +1288,7 @@
       const ev = tryf('startTurn', () => SB.battle.startTurn(ctx.s), []) || [];
       await play(ctx, ev);
       saveMid(ctx);
+      if (!ctx.friend) await tryf('fightCoach', () => fightCoach(ctx), null);
       inputPhase(ctx);
     })();
   };
@@ -1706,7 +1932,7 @@
     const total = secs * 1000; let left = total, last = Date.now(), lastSec = -1, warned = false;
     ctx.clock = setInterval(() => {
       const now = Date.now(); const dt = now - last; last = now;
-      if (document.hidden || ctx.busy || ctx.detailOpenPause) return;
+      if (document.hidden || ctx.busy || ctx.detailOpenPause || UI.coachOpen) return;
       left -= dt;
       const frac = Math.max(0, left / total);
       ring.style.strokeDashoffset = String(100 - frac * 100);
@@ -1993,7 +2219,7 @@
       SB.meta.setCurrent(exp);
     }
     lowerPanel(ctx, p => {
-      const t = res === 'win' ? (node.type === 'boss' ? 'Tomoe falls! Expedition complete' : 'Victory!') : res === 'flee' ? 'Dawn broke: the rest fled' : 'Defeat';
+      const t = res === 'win' ? (node.type === 'boss' ? bossName(exp) + ' falls! Expedition complete' : 'Victory!') : res === 'flee' ? 'Dawn broke: the rest fled' : 'Defeat';
       p.appendChild(fit(t, { max: 22, min: 14, lines: 1, cls: 'dela ' + (res === 'win' ? 'gold' : res === 'loss' ? 'danger' : 'cyan') }));
       const bits = [];
       if (fr.skyglass) bits.push('+' + fr.skyglass + ' Skyglass');
@@ -2103,7 +2329,7 @@
     const sum = h('div', 'res-sum panel with-hero');
     const resLead = SB.HEROINES[meta().leader] ? meta().leader : 'vivi';
     sum.appendChild(h('div', 'res-hero', portrait(resLead, exp.result === 'complete' ? 'win' : 'idle', 'bust')));
-    sum.appendChild(fit((exp.result === 'complete' ? 'You beat Tomoe! ' : 'The run ends here. ') + 'Earned ' + (exp.earned | 0) + ' Skyglass on the way.', { max: 15, min: 12, lines: 2 }));
+    sum.appendChild(fit((exp.result === 'complete' ? 'You beat ' + bossName(exp) + '! ' : 'The run ends here. ') + 'Earned ' + (exp.earned | 0) + ' Skyglass on the way.', { max: 15, min: 12, lines: 2 }));
     wrap.appendChild(sum);
     if (exp.skyHelp) {   // the sky over the whole run (battle.js counted it fight by fight)
       const k = exp.skyHelp, top = Object.keys(k.by || {}).sort((a, b) => k.by[b] - k.by[a]).slice(0, 2);
@@ -2144,27 +2370,104 @@
     UI.stage.appendChild(wrap);
     refresh();
   };
-  function finishExpedition(exp, keptUids) {
+  // Settle a finished run: keep catches, pay Skyglass, count the run, climb the Sky Circuit, unlock leaders.
+  function settleExpedition(exp, keptUids) {
     const r = tryf('expedition.end', () => SB.expedition.end(exp, keptUids), null) || { kept: (exp.bound || []).filter(b => keptUids.indexOf(b.uid) >= 0), releasedSkyglass: 0, bonus: 0 };
     const kept = r.kept || [];
     kept.forEach(k => SB.meta.addCatch(k));
     (r.tactics || []).forEach(t => SB.meta.addTactic(t));
-    const gain = (r.releasedSkyglass | 0) + (r.bonus | 0);
-    if (gain) SB.meta.addSkyglass(gain);
+    let gain = (r.releasedSkyglass | 0) + (r.bonus | 0);
     const st = meta();
     st.expeditionsDone = (st.expeditionsDone | 0) + 1;
-    const newLeaders = [];
-    leaderIds().forEach(id => { const need = SB.HEROINES[id].unlockRuns | 0; if (need && st.expeditionsDone >= need && !st.unlocked[id]) { st.unlocked[id] = true; newLeaders.push(id); } });
+    // Sky Circuit: a first win over a stage's boss moves you up and pays its reward
+    let clear = null;
+    if (exp.result === 'complete') {
+      const B = exp.boss || { stage: (st.ladder.cleared | 0) + 1, leader: 'tomoe', rematch: (st.ladder.cleared | 0) > 0 };
+      st.ladder.wins = (st.ladder.wins | 0) + 1;
+      if (!B.rematch && B.stage > (st.ladder.cleared | 0)) {
+        const L = SB.ladderStage(B.stage);
+        st.ladder.cleared = B.stage;
+        clear = { stage: B.stage, place: L.place, foe: B.leader, skyglass: L.skyglass, trophy: null };
+        gain += L.skyglass | 0;
+        const lin = SB.LINEAGE_BY_ELEMENT[(SB.HEROINES[B.leader] || {}).element];
+        const tdef = tryf('trophy', () => SB.cards.list(c => c.kind === 'creature' && c.lineage === lin && c.tier === L.trophyTier)[0], null);
+        if (tdef) {
+          const inst = tryf('makeInstance', () => SB.cards.makeInstance(tdef.id, null, 'moon', {}), null);
+          if (inst) { SB.meta.addCatch(inst); clear.trophy = tdef.id; }
+        }
+      }
+    }
+    if (gain) SB.meta.addSkyglass(gain);
+    const newLeaders = syncUnlocks(st);
     if (exp.daily) { SB.meta.finishDaily(); st.daily.kept = kept.length; st.daily.bound = (exp.bound || []).length; }
-    SB.log.record('expedition', { daily: !!exp.daily, result: exp.result || 'complete', steps: exp.steps.length, reached: exp.pos ? exp.pos.step + 1 : 0, earned: exp.earned | 0, bound: (exp.bound || []).map(b => b.cardId), kept: kept.map(b => b.cardId), hpLeft: exp.hp, secondWinds: exp.secondWinds | 0, released: r.releasedSkyglass | 0, bonus: r.bonus | 0, index: exp._index || null, weather: exp._weather || null });
+    SB.log.record('expedition', { daily: !!exp.daily, result: exp.result || 'complete', steps: exp.steps.length, reached: exp.pos ? exp.pos.step + 1 : 0, earned: exp.earned | 0, bound: (exp.bound || []).map(b => b.cardId), kept: kept.map(b => b.cardId), hpLeft: exp.hp, secondWinds: exp.secondWinds | 0, released: r.releasedSkyglass | 0, bonus: r.bonus | 0, index: exp._index || null, weather: exp._weather || null, boss: exp.boss || null, stageClear: clear ? clear.stage : null });
     SB.meta.setCurrent(null);
-    sfx('coin');
-    const parts = [];
-    if (kept.length) parts.push(kept.length + ' kept');
-    if (gain) parts.push('+' + gain + ' Skyglass');
-    const unlock = newLeaders.map(id => ' ' + firstName(id) + ' can now lead your deck!').join('');
-    UI.go('home', { radio: (parts.length ? parts.join(' · ') + '. ' : '') + (kept.length && !st.firstMergeDone ? 'Two of a kind? Merge them in the Observatory!' : 'See you on the next sky.') + unlock });
+    SB.meta.save();
+    return { kept, gain, newLeaders, clear };
   }
+  // A run that ended but was never settled (results screen left, page closed): settle it with the first catches
+  function settleStale() {
+    const st = meta(), exp = st.current;
+    if (!exp || !exp.done) return null;
+    const KM = (SB.expedition && SB.expedition.KEEP_MAX) || 3;
+    return settleExpedition(exp, (exp.bound || []).slice(0, KM).map(b => b.uid));
+  }
+  function finishExpedition(exp, keptUids) {
+    const o = settleExpedition(exp, keptUids);
+    sfx('coin');
+    if (o.clear || o.newLeaders.length) { UI.go('stageclear', o); return; }
+    const parts = [];
+    if (o.kept.length) parts.push(o.kept.length + ' kept');
+    if (o.gain) parts.push('+' + o.gain + ' Skyglass');
+    let tail = (o.kept.length && !meta().firstMergeDone ? 'Two of a kind? Merge them in the Observatory!' : 'See you on the next sky.');
+    if (exp.result === 'complete' && exp.boss && exp.boss.rematch) {
+      const c = circuitNow();
+      tail = 'Rematch won against ' + firstName(exp.boss.leader) + '!' + (c && !c.next.ready ? ' Stage ' + c.next.stage + ' opens at Deck Power ' + c.next.need + ' (yours: ' + deckPower() + ').' : ' Stage ' + (c ? c.next.stage : '') + ' is open: your next boss is ' + (c ? firstName(c.next.leader) : '') + '.');
+    }
+    UI.go('home', { radio: (parts.length ? parts.join(' · ') + '. ' : '') + tail });
+  }
+
+  // =====================================================================
+  // STAGE CLEAR / UNLOCK: what you won and what changed
+  // =====================================================================
+  screens.stageclear = function (cur, p) {
+    music('home');
+    const st = meta();
+    const wrap = h('div', 'stageclear');
+    const sc = h('div', 'sc2-scroll');
+    const c = p.clear;
+    const hero = h('div', 'sc2-hero');
+    if (c) {
+      hero.appendChild(h('div', 'sc2-face me', portrait(st.leader, 'win', 'bust')));
+      hero.appendChild(h('div', 'sc2-face foe', portrait(c.foe, 'idle', 'face')));
+    } else hero.appendChild(h('div', 'sc2-face me', portrait(p.newLeaders[0], 'win', 'bust')));
+    sc.appendChild(hero);
+    const box = h('div', 'panel sc2-box');
+    const add = (t, cls, max) => box.appendChild(fit(t, { max: max || 15, min: 12, lines: 3, cls: cls || '' }));
+    if (c) {
+      add('Stage ' + c.stage + ' cleared!', 'dela gold', 26);
+      add('You beat ' + firstName(c.foe) + ' at the ' + c.place + '. Friends off stage, rivals on it: she cheers you on to the next stage.');
+      add('What you won', 'gold dela-s', 15);
+      add('+' + c.skyglass + ' Skyglass');
+      if (c.trophy) { const d = def(c.trophy); add('Trophy creature: ' + d.name + ' (tier ' + d.tier + ', ' + (d.element || '') + '). It took a loaner\u2019s place in your deck, so your Deck Power went up.'); }
+    } else {
+      add('New leader!', 'dela gold', 26);
+    }
+    (p.newLeaders || []).forEach(id => { const H = SB.HEROINES[id]; add(firstName(id) + ' can now lead your deck. Her Finisher, ' + H.move + ': ' + ((SB.battle.FINISHERS[id] || {}).text || '') + ' Tap her in the troupe on Home to switch.', 'cyan'); });
+    const nx = circuitNow();
+    if (nx) {
+      add('What\u2019s next', 'gold dela-s', 15);
+      if (nx.next.ready) add('Stage ' + nx.next.stage + ': ' + firstName(nx.next.leader) + ' at the ' + nx.next.place + '. Your Deck Power ' + deckPower() + ' is enough, so your next expedition ends with her.');
+      else add('Stage ' + nx.next.stage + ': ' + firstName(nx.next.leader) + ' at the ' + nx.next.place + ' opens at Deck Power ' + nx.next.need + '. Yours is ' + deckPower() + '. Until then, expeditions end with a rematch against ' + firstName(nx.leader) + '. Grow your Deck Power by catching creatures and merging copies into stronger tiers.');
+    }
+    sc.appendChild(box);
+    wrap.appendChild(sc);
+    const act = h('div', 'home-actions');
+    (p.newLeaders || []).forEach(id => act.appendChild(btn('Lead with ' + firstName(id), { cls: 'gold', id: 'lead-' + id, max: 16, onClick: () => { st.leader = id; SB.meta.save(); SB.log.record('setting', { setting: 'leader', value: id }); UI.go('home', { radio: firstName(id) + ' now leads your deck.' }); } })));
+    act.appendChild(btn('Back home', { cls: 'primary big', id: 'continue', max: 18, onClick: () => UI.go('home') }));
+    wrap.appendChild(act);
+    UI.stage.appendChild(wrap);
+  };
 
   // =====================================================================
   // OBSERVATORY: the merge board, hosted by Mizore from her radio booth in the dome
@@ -2301,7 +2604,7 @@
     const top = h('div', 'deck-top');
     const rating = tryf('deckRating', () => SB.cards.deckRating(SB.meta.deckInstances()), 0);
     const own = st.deck.filter(id => SB.meta.parse(id).kind === 'uid').length;
-    top.appendChild(fit('Rating ' + Math.round(rating) + ' · ' + own + ' of your own · ' + st.deck.filter(id => SB.meta.parse(id).kind === 'loaner').length + ' loaners', { max: 13, min: 12, lines: 1, cls: 'gold' }));
+    top.appendChild(fit('Deck Power ' + Math.round(rating) + ' · ' + own + ' of your own · ' + st.deck.filter(id => SB.meta.parse(id).kind === 'loaner').length + ' loaners', { max: 13, min: 12, lines: 1, cls: 'gold' }));
     // the day's sky hint for deck building: which elements today's sky and weather favour, and how many of your cards
     const dSky = skyToday();
     const dLines = dSky ? tryf('explain', () => SB.battle.explain(SB.battle.effectsFor('wild', dSky, weatherToday().kind, isGentleExp(null)), { sky: dSky, mode: 'wild' }), []) : [];
@@ -2312,7 +2615,7 @@
     lr.appendChild(fit('Leader', { max: 13, min: 12, lines: 1, cls: 'lr-l' }));
     leaderIds().forEach(id => {
       const ok = leaderOpen(st, id), need = SB.HEROINES[id].unlockRuns | 0;
-      lr.appendChild(btn(ok ? firstName(id) : firstName(id) + ' · after ' + need + ' run' + (need === 1 ? '' : 's'), { cls: 'small' + (st.leader === id ? ' on' : ''), id: 'leader-' + id, max: 14, disabled: !ok, short: ok ? undefined : 'Locked', onClick: () => { st.leader = id; SB.meta.save(); SB.log.record('setting', { setting: 'leader', value: id }); UI.go('deck'); } }));
+      lr.appendChild(btn(ok ? firstName(id) : firstName(id) + ' · Stage ' + (SB.HEROINES[id].unlockStage || need), { cls: 'small' + (st.leader === id ? ' on' : ''), id: 'leader-' + id, max: 14, disabled: !ok, short: ok ? undefined : 'Locked', onClick: () => { st.leader = id; SB.meta.save(); SB.log.record('setting', { setting: 'leader', value: id }); UI.go('deck'); } }));
     });
     top.appendChild(lr);
     // friend battles: copy this deck as a code, or fight a friend's code
@@ -2391,6 +2694,11 @@
     const scroll = h('div', 'set-scroll');
     const sec = (title) => { const p = h('div', 'set-sec panel'); p.appendChild(fit(title, { max: 15, min: 12, lines: 1, cls: 'gold dela-s' })); scroll.appendChild(p); return p; };
     const logSet = (k, v) => SB.log.record('setting', { setting: k, value: v });
+    const sHelp = sec('Help');
+    const hr = h('div', 'row2');
+    hr.appendChild(btn('How to play', { cls: 'cyan', id: 'set-howto', max: 15, onClick: () => UI.go('howto', { from: 'settings' }) }));
+    hr.appendChild(btn('Replay the walkthrough', { cls: 'small', id: 'set-replay', max: 14, onClick: () => { meta().coachSeen = {}; SB.meta.save(); UI.go('home', { radio: 'Walkthrough reset: each screen shows its tour again.' }); } }));
+    sHelp.appendChild(hr);
     const choice = (p, lbl, opts, val, onPick) => {
       const r = h('div', 'set-row'); r.appendChild(fit(lbl, { max: 14, min: 12, lines: 2, cls: 'set-l' }));
       const g = h('div', 'set-opts');

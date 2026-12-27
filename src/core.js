@@ -2,7 +2,7 @@
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.2.5';
+  SB.VERSION = '0.3.0';
 
   // ---- Event bus ----
   const handlers = {};
@@ -116,13 +116,31 @@
   // Nyx is the rival, Tomoe the boss. Every list of heroines in the game comes from SB.HERO_ORDER.
   SB.HEROINES = {
     vivi: { id: 'vivi', name: 'Vivi Arclight', age: 25, role: 'Astrologer-showwoman', element: 'fire', move: 'Grand Reading', playable: true, unlockRuns: 0 },
-    mizore: { id: 'mizore', name: 'Mizore Kanda', age: 26, role: 'Night radio DJ', element: 'water', move: 'Midnight Broadcast', playable: true, unlockRuns: 3 },
-    nyx: { id: 'nyx', name: 'Nyx Calder', age: 30, role: 'Eclipse hunter', element: 'air', move: 'Umbra Cut', playable: false },
-    tomoe: { id: 'tomoe', name: 'Tomoe Saeki', age: 34, role: 'Ranked champion', element: 'earth', move: 'Last Light', playable: false }
+    mizore: { id: 'mizore', name: 'Mizore Kanda', age: 26, role: 'Night radio DJ', element: 'water', move: 'Midnight Broadcast', playable: true, unlockRuns: 3, unlockStage: 1 },
+    nyx: { id: 'nyx', name: 'Nyx Calder', age: 30, role: 'Eclipse hunter', element: 'air', move: 'Umbra Cut', playable: true, unlockStage: 2 },
+    tomoe: { id: 'tomoe', name: 'Tomoe Saeki', age: 34, role: 'Ranked champion', element: 'earth', move: 'Last Light', playable: true, unlockStage: 4 }
   };
   SB.HERO_ORDER = ['vivi', 'mizore', 'nyx', 'tomoe'];
   // Playable leaders in order, with the finished-expedition count that unlocks each (0 = from the start).
   SB.LEADER_IDS = SB.HERO_ORDER.filter(id => SB.HEROINES[id].playable);
+
+  // v0.3.0 The Sky Circuit: the boss ladder. Each stage's boss deck has a FIXED strength (bossPower), and the
+  // stage only opens when the player's Deck Power reaches needPower (balance gate: you face a boss about 10% above
+  // your own deck at the gate, and easier the more you grow past it). Until the next stage opens, an expedition ends
+  // with a rematch of the last boss beaten. Beating a stage the first time pays Skyglass and a trophy creature and
+  // can unlock a leader (SB.HEROINES[id].unlockStage). After stage 4 the Encore stages keep climbing by 10.
+  SB.LADDER = [
+    { stage: 1, place: 'Rooftop Stage', boss: 'nyx', alt: 'mizore', needPower: 0, bossPower: 22, skyglass: 150, trophyTier: 2 },
+    { stage: 2, place: 'Harbor Lights', boss: 'mizore', alt: 'vivi', needPower: 26, bossPower: 29, skyglass: 250, trophyTier: 2 },
+    { stage: 3, place: 'Neon Shrine', boss: 'vivi', alt: 'nyx', needPower: 34, bossPower: 38, skyglass: 350, trophyTier: 3 },
+    { stage: 4, place: 'Champion\u2019s Dome', boss: 'tomoe', alt: 'nyx', needPower: 44, bossPower: 48, skyglass: 500, trophyTier: 3 }
+  ];
+  SB.ladderStage = function (n) {
+    n = Math.max(1, n | 0);
+    if (n <= SB.LADDER.length) return Object.assign({}, SB.LADDER[n - 1]);
+    const k = n - SB.LADDER.length;   // Encore k
+    return { stage: n, place: 'Encore ' + k, boss: 'tomoe', alt: 'nyx', needPower: 44 + 10 * k, bossPower: 48 + 10 * k, skyglass: 300, trophyTier: 3, encore: k };
+  };
 
   // Shared animation timing in ms at 1x (halved at 2x). Contract section 6.
   SB.TIMING = { flip: 250, slam: 400, hit: 300, between: 120, shatter: 350, bind: 700, cutIn: 900, clashMax: 2500, banner: 1600 };

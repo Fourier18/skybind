@@ -35,7 +35,7 @@
   function fresh() {
     return { v: 1, created: new Date().toISOString(), skyglass: 0, collection: [], tactics: starterTactics(),
       deck: starterDeck(), leader: 'vivi', unlocked: { mizore: false }, expeditionsDone: 0, fights: 0,
-      firstMergeDone: false, tutorialDone: false, seenTips: {},
+      firstMergeDone: false, tutorialDone: false, seenTips: {}, ladder: { cleared: 0, wins: 0 },
       daily: { doneDate: null, streak: 0, lastDate: null }, bounty: { date: null, done: false }, current: null,
       settings: defaultSettings() };
   }
@@ -73,6 +73,7 @@
     s.bounty = Object.assign(d.bounty, s.bounty || {});
     s.unlocked = Object.assign(d.unlocked, s.unlocked || {});
     s.seenTips = s.seenTips || {};
+    s.ladder = Object.assign({ cleared: 0, wins: 0 }, s.ladder || {});
     if (!Array.isArray(s.collection)) s.collection = [];
     if (!Array.isArray(s.tactics)) s.tactics = starterTactics();
     if (!Array.isArray(s.deck) || !s.deck.length) s.deck = starterDeck();

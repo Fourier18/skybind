@@ -387,14 +387,35 @@
     if (node.type === 'rival' || node.type === 'boss') {
       const pr = player.deck && player.deck.length ? rating(player.deck) : (exp.deckRating || 20);
       const boss = node.type === 'boss';
-      const target = pr * (boss ? DECK_MULT.boss : DECK_MULT.rival);
+      let target = pr * (boss ? DECK_MULT.boss : DECK_MULT.rival);
+      let foeLeader = boss ? 'tomoe' : 'nyx';
+      const B = exp.boss;   // v0.3.0 Sky Circuit: a fixed-strength boss for this run's stage; the rival stays below it
+      if (B && B.leader) {
+        if (boss) { target = B.power; foeLeader = B.leader; }
+        else {
+          target = Math.min(target, B.power * 0.9);
+          foeLeader = ['nyx', 'mizore', 'vivi', 'tomoe'].find(id => id !== B.leader && id !== me.leader) || 'nyx';
+        }
+      }
       return Object.assign(common, {
         mode: boss ? 'boss' : 'rival', turnLimit: 8,
-        foe: { leader: boss ? 'tomoe' : 'nyx', hp: 20, deck: rivalDeck(target, U.hash(exp.seed + ':' + node.id + ':deck'), { level: boss ? 'boss' : 'rival' }), level: boss ? 'boss' : 'rival', rating: target },
+        foe: { leader: foeLeader, hp: 20, deck: rivalDeck(target, U.hash(exp.seed + ':' + node.id + ':deck'), { level: boss ? 'boss' : 'rival' }), level: boss ? 'boss' : 'rival', rating: target },
         binds: 0
       });
     }
     return null; // shrine: no fight
+  }
+
+  // v0.3.0 Sky Circuit: which boss ends a run that starts now. cleared = stages beaten; power = Deck Power.
+  // The next stage is offered only when power reaches its needPower; otherwise a rematch of the last stage beaten.
+  function pickBoss(cleared, power, playerLeader) {
+    cleared = cleared | 0;
+    const next = SB.ladderStage(cleared + 1);
+    const ready = power >= next.needPower;
+    const st = ready || cleared === 0 ? next : SB.ladderStage(cleared);
+    const leader = st.boss === playerLeader ? st.alt : st.boss;
+    return { stage: st.stage, place: st.place, leader: leader, power: st.bossPower, need: st.needPower,
+      rematch: !(ready || cleared === 0), next: { stage: next.stage, place: next.place, leader: next.boss === playerLeader ? next.alt : next.boss, need: next.needPower, ready: ready } };
   }
 
   function shrineOptions(exp, node) {
@@ -606,7 +627,7 @@
   }
 
   SB.expedition = {
-    create, choices, enter, battleConfig, roamOdds, rivalDeck, shrineOptions, finishNode, end, bounty,
+    create, choices, enter, battleConfig, roamOdds, rivalDeck, shrineOptions, finishNode, end, bounty, pickBoss,
     secondWindCost(exp) { const n = exp.secondWinds || 0; return n < SECOND_WIND.length ? SECOND_WIND[n] : null; },
     node: findNode,
     REWARD, BINDS, KEEP_MAX, SECOND_WIND, ODDS, HEAL, EARLY_STEPS, DECK_MULT, MAP, skyFx, isGentle, skyBrief

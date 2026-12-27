@@ -1,0 +1,15 @@
+{
+  "name": "Skybind",
+  "short_name": "Skybind",
+  "description": "An anime creature card battler that runs on the real sky.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0F2E",
+  "theme_color": "#0B0F2E",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

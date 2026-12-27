@@ -6,6 +6,8 @@ Current version: **v0.2.4** (shown in Settings). v0.1.0 was the first build.
 
 **Play it in your phone's browser:** https://fourier18.github.io/skybind/
 
+**Install it on your phone:** https://fourier18.github.io/skybind/install.html (steps for Android and iPhone, then it opens from your home screen like an app and plays offline)
+
 You catch every card yourself on short expeditions, evolve creatures by merging copies, and fight three-lane card battles led by one of four anime heroines: Vivi, Mizore, Nyx and Tomoe. The real Sun, Moon and planets, computed on your phone, change what roams, what costs less and how fights play each day, and the weather where you are changes what you meet on expeditions.
 
 ## How to play

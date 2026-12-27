@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B0F2E">
+<title>Install Skybind</title>
+<meta name="description" content="Put Skybind on your phone's home screen: steps for Android and iPhone, and a Play button.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<style>
+:root { --bg: #0B0F2E; --panel: #1a1250; --ink: #fff; --dim: #C9C3FF; --gold: #FFD23F; --mag: #FF2E9A; --cyan: #19EFFF; }
+* { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: radial-gradient(120% 70% at 50% 0%, #3B1D7A 0%, var(--bg) 65%) fixed; color: var(--ink);
+  font: 500 17px/1.5 "M PLUS Rounded 1c", system-ui, sans-serif; padding: 20px 16px 48px; }
+main { max-width: 560px; margin: 0 auto; }
+.hero { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.hero img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 0 18px rgba(255,46,154,.5); }
+h1 { font: 400 36px/1.05 "Dela Gothic One", sans-serif; color: var(--gold); margin: 0; text-shadow: 0 2px 0 #b3189a; }
+.tag { color: var(--dim); margin: 4px 0 0; font-size: 15px; }
+.troupe { width: 100%; display: block; border-radius: 16px; margin: 6px 0 18px; }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: 16px; text-decoration: none; border: 0;
+  font: 800 19px "M PLUS Rounded 1c", sans-serif; width: 100%; margin: 0 0 12px; cursor: pointer; }
+.play { background: linear-gradient(180deg, #ff6fc0, var(--mag)); color: #fff; box-shadow: 0 0 0 3px var(--gold) inset; }
+.install { background: linear-gradient(180deg, #8ff7ff, var(--cyan)); color: #08202a; }
+.install[hidden] { display: none; }
+section { background: var(--panel); border: 2px solid #4a2fb0; border-radius: 16px; padding: 14px 16px; margin: 14px 0; }
+h2 { font: 400 21px/1.2 "Dela Gothic One", sans-serif; color: var(--cyan); margin: 0 0 8px; }
+ol { margin: 0; padding-left: 22px; } li { margin: 6px 0; }
+b { color: var(--gold); }
+.note { color: var(--dim); font-size: 14px; }
+.done { color: var(--gold); font-weight: 800; }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <img src="icon-192.png" alt="Skybind icon">
+    <div><h1>Skybind</h1><p class="tag">An anime creature card battler that runs on the real sky.</p></div>
+  </div>
+  <img class="troupe" src="troupe.webp" alt="Vivi, Mizore, Nyx and Tomoe">
+  <a class="btn play" href="./">Play Skybind</a>
+  <button class="btn install" id="install" hidden>Install on this phone</button>
+  <p class="done" id="installed" hidden>Skybind is on your home screen. Open it from there.</p>
+
+  <section>
+    <h2>Android (Chrome)</h2>
+    <ol>
+      <li>Open this page in <b>Chrome</b>.</li>
+      <li>If you see the blue <b>Install on this phone</b> button above, tap it, then tap <b>Install</b>.</li>
+      <li>No button? Tap the <b>⋮</b> menu at the top right, then <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.</li>
+      <li>Open <b>Skybind</b> from your home screen.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>iPhone and iPad (Safari)</h2>
+    <ol>
+      <li>Open this page in <b>Safari</b>.</li>
+      <li>Tap the <b>Share</b> button (the square with an arrow pointing up) at the bottom of the screen.</li>
+      <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      <li>Open <b>Skybind</b> from your home screen.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Good to know</h2>
+    <ol>
+      <li>It's free, with no account and no sign-in.</li>
+      <li>Your progress stays on your phone.</li>
+      <li>For live weather, open Settings in the game and tap <b>Use my location</b> or search for your city.</li>
+      <li>Tap <b>Start</b> once to turn the sound on.</li>
+    </ol>
+  </section>
+  <p class="note">Skybind is a game in testing, so things may change between visits.</p>
+</main>
+<script>
+{
+  const btn = document.getElementById('install'), done = document.getElementById('installed');
+  let ev = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ev = e; btn.hidden = false; });
+  btn.addEventListener('click', async () => {
+    if (!ev) return;
+    ev.prompt();
+    try { const r = await ev.userChoice; if (r && r.outcome === 'accepted') { btn.hidden = true; done.hidden = false; } } catch (e) {}
+    ev = null;
+  });
+  addEventListener('appinstalled', () => { btn.hidden = true; done.hidden = false; });
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>

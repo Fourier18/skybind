@@ -50,6 +50,7 @@
   function logTry(data) { try { if (SB.log && SB.log.record) SB.log.record('location', Object.assign({ host: host() }, data)); } catch (e) { /* never throws */ } }
   function errText(e) { return String((e && (e.message || e.name)) || e || 'error').slice(0, 120); }
   const GEO_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+  const REV_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
   const PROVIDERS = { met: 'MET Norway (CC BY 4.0)', openmeteo: 'Open-Meteo (CC BY 4.0)' };
 
   const KINDS = [
@@ -268,10 +269,27 @@
         geo.getCurrentPosition(pos => {
           const lat = pos.coords.latitude, lon = pos.coords.longitude;
           const pl = setPlace({ name: 'Near ' + r1(lat).toFixed(1) + ', ' + r1(lon).toFixed(1), lat, lon });
-          if (pl) resolve(pl); else reject(new Error('unavailable'));
+          if (pl) { resolve(pl); nameIt(); } else reject(new Error('unavailable'));
         }, err => reject(new Error(err && err.code === 1 ? 'denied' : err && err.code === 3 ? 'timeout' : 'unavailable')), { enableHighAccuracy: false, timeout: 15000, maximumAge: 30 * 60 * 1000 });
       } catch (e) { reject(new Error('nogeo')); }
     });
+  }
+  // v0.3.6: a place set by "Use my location" gets its town's name (BigDataCloud's free client-side reverse lookup:
+  // only the rounded coordinates are sent). Until then, or if the lookup fails, it shows the coordinates.
+  let naming = false;
+  function nameIt() {
+    const p = readPlace();
+    if (naming || !p || !/^Near /.test(p.name) || typeof fetch !== 'function') return;
+    naming = true;
+    getJSON(REV_URL + '?latitude=' + p.lat + '&longitude=' + p.lon + '&localityLanguage=en').then(j => {
+      const town = j && (j.city || j.locality), region = j && (j.principalSubdivision || j.countryName);
+      const now = readPlace();
+      if (!town || !now || now.lat !== p.lat || now.lon !== p.lon) return;
+      const v = { name: (town + (region && region !== town ? ', ' + region : '')).slice(0, 60), lat: p.lat, lon: p.lon };
+      wr(PKEY, v);
+      const lv = rd(LKEY); if (lv && lv.place) { lv.place.name = v.name; wr(LKEY, lv); }
+      emit('weather', { place: v.name, changed: true });
+    }).catch(() => {}).then(() => { naming = false; });
   }
   // search(q) -> Promise<[ { name, lat, lon } ]> (Open-Meteo geocoding, up to 5 places). Rejects when it can't load.
   function search(q) {
@@ -328,7 +346,9 @@
     credit(dateKey) {
       const lv = liveFor(dateKey || realToday());
       if (!lv) return '';
-      return 'Live weather: ' + (PROVIDERS[lv.source] || lv.source) + ' · ' + hhmm(lv.fetchedAt) + (lv.place && lv.place.name ? ' · ' + lv.place.name : '');
+      nameIt();
+      const nm = (readPlace() || {}).name || (lv.place && lv.place.name) || 'Your location';
+      return 'Weather for ' + nm + ' · updated ' + hhmm(lv.fetchedAt);
     },
     PROVIDERS, FRESH_MS,
     mapSymbol, mapWmo, wmoSymbol, parseMet, parseOpenMeteo, metUrl, omUrl,

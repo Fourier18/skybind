@@ -534,7 +534,9 @@
     act.appendChild(row);
     wrap.appendChild(act);
     UI.stage.appendChild(wrap);
-    cur.cleanup = () => cleanupTimers(cur);
+    const onWx = d => { if (d && d.changed) rerenderHome(cur); };   // the town's name arrives a moment after the location
+    SB.bus.on('weather', onWx);
+    cur.cleanup = () => { cleanupTimers(cur); SB.bus.off('weather', onWx); };
   };
 
   // v0.3.0 Home: the Sky Circuit (boss ladder) with the Deck Power gate in plain words
@@ -2727,6 +2729,7 @@
       const coordTxt = pl ? pl.lat.toFixed(1) + ', ' + pl.lon.toFixed(1) : '';
       locBody.appendChild(para(pl ? 'Place: ' + pl.name + (pl.name.indexOf(coordTxt) >= 0 ? '' : ' (' + coordTxt + ')') : 'No place set: you set the weather by hand each day.', 'loc-cur'));
       const live = tryf('credit', () => SB.weather.credit(U.dateKey()), '');
+      locBody.appendChild(para('Where the weather comes from: MET Norway, Norway\u2019s national weather service, which forecasts the whole world (data CC BY 4.0). Open-Meteo (CC BY 4.0) is the backup forecast and the city search. Wherever you see MET Norway in the game, it names the weather service, not your location.', 'dim loc-src'));
       if (pl) locBody.appendChild(para(stt.loading ? 'Checking live weather\u2026' : live || (stt.reason === 'offline' ? 'You\u2019re offline: live weather can\u2019t load.' : 'Live weather can\u2019t load here, so the home screen keeps the one-tap picker.'), live ? 'cyan loc-live' : 'dim loc-live'));
       const msg = para(msgText || '', 'loc-msg' + (msgText ? '' : ' hidden') + (bad ? ' danger' : ' gold'));
       locBody.appendChild(btn('Use my location', { cls: 'cyan', id: 'loc-gps', max: 16, onClick: () => useMyLocation(msg, () => renderLoc('Place set from your location.')) }));
@@ -2813,7 +2816,7 @@
     cr.appendChild(btn('Keep my save', { cls: 'small', id: 'reset-no', max: 14, onClick: () => conf.classList.add('hidden') }));
     conf.appendChild(cr); s5.appendChild(conf);
     const s6 = sec('Credits');
-    ['Music: Skybind Promise, Thunderhead Charge, Crimson Eclipse and Starlit Overture, made for Skybind by its creator with Suno.', 'Heroines drawn with Canva and Gemini from the Skybind designs.', 'Sky by Astronomy Engine (MIT). Weather by MET Norway and Open-Meteo.']
+    ['Music: Skybind Promise, Thunderhead Charge, Crimson Eclipse and Starlit Overture, made for Skybind by its creator with Suno.', 'Heroines drawn with Canva and Gemini from the Skybind designs.', 'Sky by Astronomy Engine (MIT). Weather data by MET Norway, Norway\u2019s national weather service (CC BY 4.0), and Open-Meteo (CC BY 4.0). Place names by BigDataCloud.']
       .forEach(t => s6.appendChild(fit(t, { max: 13, min: 12, lines: 2, cls: 'dim' })));
     const ab = h('div', 'set-about'); ab.appendChild(fit('Skybind v' + SB.VERSION + ' · sky by Astronomy Engine (MIT), computed on your device', { max: 12, min: 12, lines: 2, cls: 'dim' })); scroll.appendChild(ab);
     wrap.appendChild(scroll);

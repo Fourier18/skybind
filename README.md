@@ -2,7 +2,7 @@
 
 Skybind (working title) is a fast anime creature card battler that runs on the real sky.
 
-Current version: **v0.3.5** (shown in Settings). v0.1.0 was the first build.
+Current version: **v0.3.6** (shown in Settings). v0.1.0 was the first build.
 
 **Play it in your phone's browser:** https://fourier18.github.io/skybind/
 
@@ -37,7 +37,8 @@ All sky values are computed on the device with [Astronomy Engine](https://github
 
 ## Credits
 
-- Weather data: [MET Norway](https://api.met.no/) (CC BY 4.0), with [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the fallback forecast and the city search.
+- Weather data: [MET Norway](https://api.met.no/), Norway's national weather service, which forecasts the whole world (CC BY 4.0), with [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the fallback forecast and the city search. "MET Norway" in the game names the weather service, not your location; the weather card shows your own place.
+- Place names for "Use my location": [BigDataCloud](https://www.bigdatacloud.com/) free reverse geocoding (only rounded coordinates are sent).
 - Fonts: Dela Gothic One and M PLUS Rounded 1c from Google Fonts.
 - Heroine illustrations: original characters made with Canva's AI image generator; their poses, expressions and battle shots (Finisher and Bind flashes, versus, win and hurt poses, faces) were made from those with Google Gemini.
 - Creature art and sound effects: original, made in code.

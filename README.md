@@ -2,7 +2,7 @@
 
 Skybind (working title) is a fast anime creature card battler that runs on the real sky.
 
-Current version: **v0.3.1** (shown in Settings). v0.1.0 was the first build.
+Current version: **v0.3.2** (shown in Settings). v0.1.0 was the first build.
 
 **Play it in your phone's browser:** https://fourier18.github.io/skybind/
 
@@ -40,7 +40,7 @@ All sky values are computed on the device with [Astronomy Engine](https://github
 - Weather data: [MET Norway](https://api.met.no/) (CC BY 4.0), with [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the fallback forecast and the city search.
 - Fonts: Dela Gothic One and M PLUS Rounded 1c from Google Fonts.
 - Heroine illustrations: original characters made with Canva's AI image generator; their poses, expressions and battle shots (Finisher and Bind flashes, versus, win and hurt poses, faces) were made from those with Google Gemini.
-- Creature art and sound: original, made in code.
-- Music: four tracks composed for Skybind (heavy metal, J-metal and J-pop), rendered ahead of time so they start on your first tap. Drums: Naked Drums by Wilkinson Audio. The music mix uses [audiorective](https://www.npmjs.com/package/@audiorective/core) (MIT licence).
+- Creature art and sound effects: original, made in code.
+- Music: four tracks made for Skybind by its creator with Suno: Skybind Promise (title and menus), Thunderhead Charge (fights), Crimson Eclipse (boss fights) and Starlit Overture (opening, results and wins). They ship with the game, so the music starts on your first tap.
 
 Skybind and every character and creature name are working titles.

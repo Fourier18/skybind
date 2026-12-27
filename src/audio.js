@@ -1,5 +1,7 @@
-/* Skybind audio (agent E; music replaced in v0.2.0). Every sound is original and made in code with the Web Audio API:
-   no recordings, no files, no network, and no voices of any kind (no choir, vocals, vocal chops or "aah" pads).
+/* Skybind audio (agent E). v0.3.2: the music is Joshua's own four Suno tracks (assets/music, plain MP3s that loop
+   whole): Skybind Promise (title and menus, id pop), Thunderhead Charge (fights, metal), Crimson Eclipse (boss fights,
+   jmetal), Starlit Overture (opening, results, wins, jpop). Sound effects are made in code with the Web Audio API.
+   Older notes below describe the earlier synthesized music and are kept for history.
 
    Music: the four owner-approved instrumental clips from samples/music, built by SB.musicEngine (music-engine.js,
    generated from src/music/). Each clip is synthesised once per session the first time it is needed, kept as 16-bit
@@ -687,9 +689,10 @@
     setP(comp.threshold, -10); setP(comp.knee, 6); setP(comp.ratio, 5); setP(comp.attack, 0.003); setP(comp.release, 0.2);
     const master = gainN(c, 0.95); comp.connect(master); master.connect(c.destination);
     const duck = gainN(c, 1); duck.connect(comp);
-    const musicG = gainN(c, 0); musicG.connect(duck);
+    const cueG = gainN(c, 1); cueG.connect(duck);           // v0.3.2 dawn / clock-warning cue: a level dip, no beat sync
+    const musicG = gainN(c, 0); musicG.connect(cueG);
     const sfxG = gainN(c, 0); sfxG.connect(comp);
-    return { comp, master, duck, musicG, sfxG };
+    return { comp, master, duck, cueG, musicG, sfxG };
   }
   function volGain(v, base) { return base * v * v; }
   function applyVolume(now) {
@@ -715,8 +718,9 @@
   function keyFor(id, opts) {
     const u = uiState();
     if (id === 'battle') { const m = (opts && opts.mode) || u.mode; return m === 'boss' ? 'jmetal' : 'metal'; }
-    if (id === 'victory' || id === 'opening' || id === 'results' || id === 'title') return 'jpop';
-    if (id === 'home' || id === 'map' || id === 'observatory') return u.screen === 'tutorial' || u.screen === 'results' || u.screen === 'title' ? 'jpop' : 'pop';
+    if (id === 'title') return 'pop';
+    if (id === 'victory' || id === 'opening' || id === 'results') return 'jpop';
+    if (id === 'home' || id === 'map' || id === 'observatory') return u.screen === 'tutorial' || u.screen === 'results' || u.screen === 'stageclear' ? 'jpop' : 'pop';
     if (CLIP_ORDER.indexOf(id) >= 0) return id;
     return 'none';
   }
@@ -735,7 +739,11 @@
     pump();
   }
   function runJob(key) {
-    if (key.indexOf('clip:') === 0 && SB.MUSIC && SB.MUSIC.mp3 && SB.MUSIC.mp3[key.slice(5)]) return decodeClip(key.slice(5)).then(r => { E.pcm[r.id] = r; });
+    if (key.indexOf('clip:') === 0 && SB.MUSIC && SB.MUSIC.mp3 && SB.MUSIC.mp3[key.slice(5)]) return decodeClip(key.slice(5)).then(r => {
+      E.pcm[r.id] = r;
+      // the full-length songs are large once decoded: keep only the one wanted and the one playing
+      for (const k in E.pcm) if (k !== r.id && k !== E.wantKey && !(E.cur && E.cur.key === k)) delete E.pcm[k];
+    });
     if (key.indexOf('clip:') === 0) {
       const ME = SB.musicEngine;
       if (!ME || !ME.available) return Promise.reject(new Error('no music engine / OfflineAudioContext'));
@@ -758,6 +766,8 @@
       let done = false; const ok = b => { if (!done) { done = true; res(b); } }, no = e => { if (!done) { done = true; rej(e || new Error('decode failed')); } };
       try { const p = E.ctx.decodeAudioData(u.buffer, ok, no); if (p && p.then) p.then(ok, no); } catch (e) { no(e); }
     }).then(buf => {
+      // v0.3.2: Joshua's own Suno tracks ship as plain MP3s (raw): the whole song loops, no marker or trim
+      if (info.raw) return { id, buffer: buf, frames: buf.length, sr: buf.sampleRate, loopStart: 0, loopEnd: buf.duration, bpm: 0, title: info.title, ms: Date.now() - t0, mode: 'mp3', markAt: 0 };
       const sr = buf.sampleRate, k = sr / info.sr, d0 = buf.getChannelData(0);
       const look = Math.min(buf.length, Math.round((M.pre - 400) * k)); // the marker and decoder padding only: never into the music
       let mi = 0, mv = 0;
@@ -783,7 +793,7 @@
   }
   // idle prefetch of the clips not rendered yet: never starts while a fight is on screen (it waits for the next screen)
   function scheduleIdle() {
-    if (E.idleTimer || !E.ctx) return;
+    if (E.idleTimer || !E.ctx || (SB.MUSIC && SB.MUSIC.mp3)) return;   // full songs decode when a screen asks for them
     const next = CLIP_ORDER.find(id => !E.pcm[id] && !E.failed['clip:' + id] && !E.jobs['clip:' + id]);
     if (!next) return;
     E.idleTimer = setTimeout(() => {
@@ -865,27 +875,13 @@
       refresh();
     }, e => { E.starting = null; E.failed['clip:' + key] = true; E.errors.push(key + ': ' + String(e && e.message || e)); refresh(); });
   }
+  // v0.3.2: the music is Joshua's own Suno tracks, whose tempos the old beat-locked dawn and clock layers can't follow.
+  // Dawn and the clock warning now dip the music level instead (the clock's tick sound effects stay on top).
   function syncLayers() {
-    const cur = E.cur; if (!cur || !isBattle(cur.key) || !E.ctx) return;
-    const c = E.ctx;
-    for (const name of ['dawn', 'clock']) {
-      const on = E.flags[name], L = cur.layers[name], key = name + '-' + cur.key;
-      if (on && !L) {
-        const r = E.bufs[key];
-        if (!r) { ensure(key, true); continue; }
-        // the clip's bar grid runs on from t0 (the loop spans whole bars), so the layer joins in phase
-        const now = c.currentTime + 0.03, off = ((now - cur.t0) % r.loopEnd + r.loopEnd) % r.loopEnd;
-        const g = gainN(c, 0); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + 0.25); g.connect(cur.g);
-        const src = c.createBufferSource(); src.buffer = r.buffer; src.loop = true; src.loopStart = 0; src.loopEnd = r.loopEnd;
-        src.connect(g); src.start(now, off);
-        cur.layers[name] = { src, g };
-      } else if (!on && L) {
-        const now = c.currentTime;
-        holdAndRamp(L.g.gain, now, 0, 0.4);
-        try { L.src.stop(now + 0.5); } catch (e) { /* ignore */ }
-        delete cur.layers[name];
-      }
-    }
+    if (!E.ctx || !E.nodes || !E.nodes.cueG) return;
+    const c = E.ctx, now = c.currentTime;
+    const target = (E.flags.dawn ? 0.8 : 1) * (E.flags.clock ? 0.6 : 1);
+    try { E.nodes.cueG.gain.cancelScheduledValues(now); E.nodes.cueG.gain.setTargetAtTime(target, now, 0.12); } catch (e) { /* ignore */ }
   }
   function applyStorm() {
     if (!E.ctx) return;
@@ -913,7 +909,6 @@
       if (E.pcm[key]) startClip(key);
       else ensure('clip:' + key, true); // the clip playing now (if any) keeps playing until this one is ready
     }
-    if (E.cur && isBattle(E.cur.key)) { ensure('dawn-' + E.cur.key); ensure('clock-' + E.cur.key); }
     syncLayers();
     applyStorm();
   }
@@ -954,7 +949,7 @@
     } catch (e) { /* ignore */ }
     // the tap that called init() usually opens a screen right after: start once that screen has asked for its clip
     // decode the title clip now (the context may still wait for the first tap); it starts the moment audio is allowed
-    setTimeout(() => { if (!E.wantKey) E.wantKey = uiState().screen === 'title' || !uiState().screen ? 'jpop' : keyFor('home'); refresh(); if (SB.MUSIC && SB.MUSIC.mp3) CLIP_ORDER.forEach(id => ensure('clip:' + id, false)); else scheduleIdle(); }, 0);
+    setTimeout(() => { if (!E.wantKey) E.wantKey = uiState().screen === 'title' || !uiState().screen ? 'pop' : keyFor('home'); refresh(); if (!(SB.MUSIC && SB.MUSIC.mp3)) scheduleIdle(); }, 0);
   }
   function setWant(key) {
     if (key === E.wantKey) return;

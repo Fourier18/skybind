@@ -1,38 +1,43 @@
 {
- "pre": 4410,
- "mark": 200,
+ "pre": 0,
+ "mark": 0,
+ "source": "Suno (made by Joshua)",
  "clips": {
-  "jpop": {
-   "frames": 1834560,
-   "sr": 44100,
-   "loopStart": 3.2,
-   "loopEnd": 41.6,
-   "title": "Starlit Overture",
-   "bpm": 150
-  },
   "pop": {
-   "frames": 1360799,
-   "sr": 44100,
-   "loopStart": 3.4285625,
-   "loopEnd": 30.857125,
-   "title": "Skyline Promise",
-   "bpm": 140
+   "raw": true,
+   "title": "Skybind Promise",
+   "sr": 48000,
+   "frames": 4954752,
+   "loopStart": 0,
+   "loopEnd": 103.224,
+   "bpm": 0
   },
   "metal": {
-   "frames": 1134000,
-   "sr": 44100,
-   "loopStart": 2.8571458333333335,
-   "loopEnd": 25.714291666666668,
+   "raw": true,
    "title": "Thunderhead Charge",
-   "bpm": 168
+   "sr": 48000,
+   "frames": 7725312,
+   "loopStart": 0,
+   "loopEnd": 160.944,
+   "bpm": 0
   },
   "jmetal": {
-   "frames": 1448337,
-   "sr": 44100,
-   "loopStart": 2.5263125,
-   "loopEnd": 32.842104166666665,
+   "raw": true,
    "title": "Crimson Eclipse",
-   "bpm": 190
+   "sr": 48000,
+   "frames": 9434880,
+   "loopStart": 0,
+   "loopEnd": 196.56,
+   "bpm": 0
+  },
+  "jpop": {
+   "raw": true,
+   "title": "Starlit Overture",
+   "sr": 48000,
+   "frames": 4743936,
+   "loopStart": 0,
+   "loopEnd": 98.832,
+   "bpm": 0
   }
  }
 }

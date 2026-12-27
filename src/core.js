@@ -2,7 +2,7 @@
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.3.1';
+  SB.VERSION = '0.3.2';
 
   // ---- Event bus ----
   const handlers = {};

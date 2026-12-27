@@ -11,12 +11,12 @@
    "bpm": 150
   },
   "pop": {
-   "frames": 1587600,
+   "frames": 1360799,
    "sr": 44100,
-   "loopStart": 4.0,
-   "loopEnd": 36.0,
+   "loopStart": 3.4285625,
+   "loopEnd": 30.857125,
    "title": "Skyline Promise",
-   "bpm": 120
+   "bpm": 140
   },
   "metal": {
    "frames": 1134000,

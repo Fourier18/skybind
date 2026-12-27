@@ -2504,6 +2504,9 @@
     cr.appendChild(btn('Yes, erase my save', { cls: 'danger', id: 'reset-yes', max: 14, onClick: () => { SB.meta.reset(); tryf('setTest', () => SB.sky.setTest(SB.meta.state.settings.test)); SB.speed = 1; SB.log.record('setting', { setting: 'reset' }); UI.go('title'); } }));
     cr.appendChild(btn('Keep my save', { cls: 'small', id: 'reset-no', max: 14, onClick: () => conf.classList.add('hidden') }));
     conf.appendChild(cr); s5.appendChild(conf);
+    const s6 = sec('Credits');
+    ['Music composed for Skybind. Drums: Naked Drums by Wilkinson Audio.', 'Heroines drawn with Canva and Gemini from the Skybind designs.', 'Sky by Astronomy Engine (MIT). Weather by MET Norway and Open-Meteo.', 'Music mix uses audiorective (MIT).']
+      .forEach(t => s6.appendChild(fit(t, { max: 13, min: 12, lines: 2, cls: 'dim' })));
     const ab = h('div', 'set-about'); ab.appendChild(fit('Skybind v' + SB.VERSION + ' · sky by Astronomy Engine (MIT), computed on your device', { max: 12, min: 12, lines: 2, cls: 'dim' })); scroll.appendChild(ab);
     wrap.appendChild(scroll);
     UI.stage.appendChild(wrap);

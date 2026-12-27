@@ -414,11 +414,15 @@
     ov.className = 'sb-cutin' + (flip ? ' flip' : '');
     ov.style.setProperty('--ci', col);
     const hero = (SB.HEROINES && SB.HEROINES[heroId]) || { name: '' };
-    const pre = prepHero(heroId);
+    // a drawn wide shot of this moment (finisher by default, or opts.shot such as 'vivi-bind') fills the whole band
+    const wide = SB.art && SB.art.shot ? SB.art.shot(opts.shot || (heroId + '-finisher')) : null;
+    if (wide) ov.classList.add('wide');
+    const pre = wide ? null : prepHero(heroId);
     ov.innerHTML = '<div class="ci-bg"></div><div class="ci-lines"></div><div class="ci-slash"></div><div class="ci-hero"></div>' +
       '<div class="ci-name"><span>' + SB.util.esc(moveName || '') + '</span><small>' + SB.util.esc(hero.name || '') + '</small></div>';
     const holder = ov.querySelector('.ci-hero');
-    if (pre && pre.canvas) { const c = mkCanvas(pre.canvas.width, pre.canvas.height); c.getContext('2d').drawImage(pre.canvas, 0, 0); holder.appendChild(c); }
+    if (wide) { const im = new Image(); im.decoding = 'async'; im.alt = ''; im.src = wide; holder.appendChild(im); }
+    else if (pre && pre.canvas) { const c = mkCanvas(pre.canvas.width, pre.canvas.height); c.getContext('2d').drawImage(pre.canvas, 0, 0); holder.appendChild(c); }
     else if (pre) holder.appendChild(pre.img.cloneNode());
     bandEl.appendChild(ov);
     const nameEl = ov.querySelector('.ci-name span');
@@ -438,7 +442,7 @@
       A(ov.querySelector('.ci-bg'), [{ transform: 'skewY(-6deg) scaleY(0)' }, { transform: 'skewY(-6deg) scaleY(1.08)', offset: 0.1 }, { transform: 'skewY(-6deg) scaleY(1)', offset: 0.16 }, { transform: 'skewY(-6deg) scaleY(1)', offset: 0.86 }, { transform: 'skewY(-6deg) scaleY(0)' }], { duration: dur, fill: 'forwards', easing: 'ease-out' });
       A(ov.querySelector('.ci-lines'), [{ transform: 'translateX(0)' }, { transform: 'translateX(' + (dir * -30) + '%)' }], { duration: dur, fill: 'forwards' });
       A(ov.querySelector('.ci-slash'), [{ transform: 'rotate(-6deg) scaleX(0)', opacity: 1 }, { transform: 'rotate(-6deg) scaleX(1)', opacity: 1, offset: 0.12 }, { transform: 'rotate(-6deg) scaleX(1) scaleY(0.2)', opacity: 0, offset: 0.4 }, { transform: 'rotate(-6deg) scaleX(1) scaleY(0.2)', opacity: 0 }], { duration: dur, fill: 'forwards' });
-      const hs = flip ? ' scaleX(-1)' : '';
+      const hs = flip && !wide ? ' scaleX(-1)' : '';
       A(heroEl, [{ transform: 'translateX(' + (dir * 130) + '%)' + hs }, { transform: 'translateX(' + (dir * -4) + '%)' + hs, offset: 0.16 }, { transform: 'translateX(0%)' + hs, offset: 0.24 }, { transform: 'translateX(' + (dir * -6) + '%)' + hs, offset: 0.8 }, { transform: 'translateX(' + (dir * -160) + '%)' + hs }], { duration: dur, fill: 'forwards', easing: 'ease-out' });
       A(ov.querySelector('.ci-name'), [{ transform: 'translateY(-50%) translateX(' + (dir * -90) + '%) skewX(-12deg)', opacity: 0 }, { transform: 'translateY(-50%) translateX(' + (dir * 4) + '%) skewX(-12deg)', opacity: 1, offset: 0.22 }, { transform: 'translateY(-50%) translateX(0) skewX(-12deg) scale(1.06)', opacity: 1, offset: 0.3 }, { transform: 'translateY(-50%) translateX(0) skewX(-12deg) scale(1)', opacity: 1, offset: 0.82 }, { transform: 'translateY(-50%) translateX(' + (dir * 40) + '%) skewX(-12deg)', opacity: 0 }], { duration: dur, fill: 'forwards' });
     }

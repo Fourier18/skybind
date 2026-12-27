@@ -618,13 +618,25 @@
   const heroName = id => ((SB.HEROINES && SB.HEROINES[id]) || {}).name || id;
   function heroImage(id) { const m = SB.HERO_IMG || {}; return m[id] || null; }
   function heroCrop(id) { return HERO_CROP[id] || HERO_CROP.vivi; }
+  // Derived shots (SB.SHOT_IMG, from the Gemini art built on the four references): '<id>-<shot>'.
+  function shot(name) { const S = (typeof SB !== 'undefined' && SB.SHOT_IMG) || {}; return S[name] || null; }
+  const FACE_OF = { idle: 'neutral', win: 'happy', cut: 'determined', hurt: 'surprised' };
+  const POSE_OF = { win: 'win', hurt: 'hurt', versus: 'versus', booth: 'booth', reading: 'reading' };
   function portraitHTML(id, mood, crop) {
     if (!HERO_COL[id]) id = 'vivi';
-    mood = /^(idle|cut|hurt|win)$/.test(mood) ? mood : 'idle';
+    mood = /^(idle|cut|hurt|win|versus|booth|reading)$/.test(mood) ? mood : 'idle';
     crop = /^(full|tall|bust|face)$/.test(crop) ? crop : 'bust';
     const img = heroImage(id), cr = heroCrop(id), col = HERO_COL[id];
     const vars = '--hc:' + col[0] + ';--ha:' + col[1] + ';--x:' + cr.fx + '%;--y:' + cr.fy + '%';
     let inner = '';
+    // a drawn expression or pose for this moment, when one exists: it replaces the crop of the reference
+    const sh = crop === 'face' ? shot(id + '-face-' + (FACE_OF[mood] || 'neutral')) : (POSE_OF[mood] ? shot(id + '-' + POSE_OF[mood]) : null);
+    if (sh) {
+      const pos = crop === 'face' ? '50% 42%' : crop === 'bust' ? '50% 8%' : crop === 'tall' ? '50% 0%' : '50% 30%';
+      inner = '<img class="hp-img hp-shot" src="' + sh + '" alt="" draggable="false" decoding="async" style="object-fit:cover;object-position:' + pos + '">';
+      return '<span class="hp hp-' + crop + ' hero-' + id + ' hp-has-shot" style="' + vars + '" role="img" aria-label="' + esc(heroName(id)) + '">' + inner + '</span>';
+    }
+    if (mood === 'versus' || mood === 'booth' || mood === 'reading') mood = 'idle';
     if (img && (crop === 'full' || crop === 'tall')) {
       inner = '<img class="hp-img" src="' + img + '" alt="" draggable="false" decoding="async" style="object-position:' + cr.fx + '% ' + (crop === 'full' ? '100%' : Math.max(0, cr.fy - 12) + '%') + '">';
     } else if (img) {
@@ -947,6 +959,8 @@
     // portrait(id, mood, crop): HTML string of the heroine's illustrated portrait filling its box.
     // mood: idle | cut | hurt | win (a light grade). crop: full | tall | bust (default) | face.
     portrait(heroId, mood, crop) { return portraitHTML(heroId, mood, crop); },
+    // shot(name): data URI of a derived heroine shot ('vivi-finisher', 'troupe', ...) or null
+    shot,
     // the raw image (data URI) of a heroine, or null if it isn't embedded
     portraitURI(heroId) { return heroImage(heroId); },
     drawPortrait,

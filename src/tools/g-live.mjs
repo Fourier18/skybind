@@ -154,7 +154,7 @@ for (const [W, H] of sizes) {
     // 9. geolocation refused -> message, no crash
     await page.evaluate(() => { SB.weather.clearPlace(); Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(ok, err) { setTimeout(() => err({ code: 1 }), 30); } } }); SB.ui.go('home'); });
     await click('[data-id=w-gps]'); await sleep(400);
-    check('geolocation denied -> message', /wasn\u2019t allowed/.test(await text('.w-msg') || ''), await text('.w-msg'));
+    check('geolocation denied -> message', /turned off for this site/.test(await text('.w-msg') || ''), await text('.w-msg'));
     await toWeather();
     await shot('g38-gps-denied');
   } catch (e) {

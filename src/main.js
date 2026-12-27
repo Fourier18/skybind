@@ -15,6 +15,9 @@
     safe('log.init', () => SB.log.init());
     // Live weather (only when the player has set a place; refreshes when older than 3 hours).
     safe('weather.refresh', () => { const p = SB.weather.refresh && SB.weather.refresh(); if (p && p.catch) p.catch(() => {}); });
+    // Audio starts at boot (the browser keeps it paused until the first tap), so the title clip is ready the moment
+    // sound is allowed, and plays at once on a page the browser lets play sound straight away.
+    safe('audio.init', () => SB.audio.init());
     SB.ui.start();
     SB.bus.emit('booted', {});
   }

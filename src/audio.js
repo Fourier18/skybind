@@ -735,6 +735,7 @@
     pump();
   }
   function runJob(key) {
+    if (key.indexOf('clip:') === 0 && SB.MUSIC && SB.MUSIC.mp3 && SB.MUSIC.mp3[key.slice(5)]) return decodeClip(key.slice(5)).then(r => { E.pcm[r.id] = r; });
     if (key.indexOf('clip:') === 0) {
       const ME = SB.musicEngine;
       if (!ME || !ME.available) return Promise.reject(new Error('no music engine / OfflineAudioContext'));
@@ -745,6 +746,31 @@
     }
     if (key !== 'storm' && !OAC()) return Promise.reject(new Error('no OfflineAudioContext'));
     return renderKey(key, E.ctx, RENDER_RATE).then(r => { E.bufs[key] = r; });
+  }
+  // Prerendered clip (SB.MUSIC, built from assets/music): decode the MP3, find the marker impulse that sits a known
+  // number of frames before sample 0 (so decoder padding never shifts the loop points), and keep the clip itself.
+  function decodeClip(id) {
+    const M = SB.MUSIC, info = M.clips[id], t0 = Date.now();
+    let u;
+    try { const bin = atob(M.mp3[id]); u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); }
+    catch (e) { return Promise.reject(e); }
+    return new Promise((res, rej) => {
+      let done = false; const ok = b => { if (!done) { done = true; res(b); } }, no = e => { if (!done) { done = true; rej(e || new Error('decode failed')); } };
+      try { const p = E.ctx.decodeAudioData(u.buffer, ok, no); if (p && p.then) p.then(ok, no); } catch (e) { no(e); }
+    }).then(buf => {
+      const sr = buf.sampleRate, k = sr / info.sr, d0 = buf.getChannelData(0);
+      const look = Math.min(buf.length, Math.round((M.pre - 400) * k)); // the marker and decoder padding only: never into the music
+      let mi = 0, mv = 0;
+      for (let i = 0; i < look; i++) { const v = Math.abs(d0[i]); if (v > mv) { mv = v; mi = i; } }
+      const start = Math.max(0, Math.round(mi + (M.pre - M.mark) * k));
+      const frames = Math.max(1, Math.min(buf.length - start, Math.round(info.frames * k)));
+      const out = E.ctx.createBuffer(2, frames, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const src = buf.getChannelData(Math.min(ch, buf.numberOfChannels - 1)).subarray(start, start + frames);
+        if (out.copyToChannel) out.copyToChannel(src, ch); else out.getChannelData(ch).set(src);
+      }
+      return { id, buffer: out, frames, sr, loopStart: info.loopStart, loopEnd: Math.min(info.loopEnd, frames / sr), bpm: info.bpm, title: info.title, ms: Date.now() - t0, mode: 'mp3', markAt: mi };
+    });
   }
   function pump() {
     if (E.busy || !E.queue.length || !E.ctx) return;
@@ -773,6 +799,7 @@
   function clipBuffer(id) {
     if (E.conv[id]) return E.conv[id];
     const r = E.pcm[id], c = E.ctx;
+    if (r && r.buffer) return Promise.resolve(r.buffer);
     const p = (async () => {
       const b = c.createBuffer(2, r.frames, r.sr), CH = 1 << 17, k = 1 / 32767;
       for (let ch = 0; ch < 2; ch++) {
@@ -895,7 +922,12 @@
     E.hidden = document.visibilityState === 'hidden';
     if (E.hidden) trySuspend(); else tryResume();
   }
-  function onGesture() { if (E.ctx && E.ctx.state !== 'running') tryResume(); }
+  function onGesture() {
+    if (!E.ctx || E.ctx.state === 'running') return;
+    // old iOS unlocks output only from a sound started inside the gesture
+    try { const c = E.ctx, b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) { /* ignore */ }
+    tryResume();
+  }
 
   function init() {
     if (!HAS_DOM) return;
@@ -913,11 +945,16 @@
     tryResume();
     try {
       document.addEventListener('visibilitychange', onVisibility);
-      document.addEventListener('pointerdown', onGesture, { passive: true });
-      document.addEventListener('touchend', onGesture, { passive: true });
+      document.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
+      document.addEventListener('touchstart', onGesture, { passive: true, capture: true });
+      document.addEventListener('touchend', onGesture, { passive: true, capture: true });
+      document.addEventListener('keydown', onGesture, { capture: true });
+      document.addEventListener('click', onGesture, { capture: true });
+      if (c.addEventListener) c.addEventListener('statechange', () => { if (c.state === 'running') refresh(); });
     } catch (e) { /* ignore */ }
     // the tap that called init() usually opens a screen right after: start once that screen has asked for its clip
-    setTimeout(() => { if (!E.wantKey) E.wantKey = keyFor('home'); refresh(); scheduleIdle(); }, 0);
+    // decode the title clip now (the context may still wait for the first tap); it starts the moment audio is allowed
+    setTimeout(() => { if (!E.wantKey) E.wantKey = uiState().screen === 'title' || !uiState().screen ? 'jpop' : keyFor('home'); refresh(); if (SB.MUSIC && SB.MUSIC.mp3) CLIP_ORDER.forEach(id => ensure('clip:' + id, false)); else scheduleIdle(); }, 0);
   }
   function setWant(key) {
     if (key === E.wantKey) return;
@@ -948,7 +985,7 @@
     if (E.ctx) applyVolume(E.ctx.currentTime);
   }
   function memoryMB() {
-    let pcm = 0; for (const k in E.pcm) pcm += E.pcm[k].frames * 4;
+    let pcm = 0; for (const k in E.pcm) pcm += E.pcm[k].frames * (E.pcm[k].buffer ? 8 : 4);
     let lay = 0; for (const k in E.bufs) { const b = E.bufs[k].buffer; if (b) lay += b.length * b.numberOfChannels * 4; }
     const playing = E.cur ? E.cur.r.frames * 8 : 0;
     return { pcm: +(pcm / 1048576).toFixed(1), playing: +(playing / 1048576).toFixed(1), layers: +(lay / 1048576).toFixed(1) };

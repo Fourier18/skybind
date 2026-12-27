@@ -80,6 +80,7 @@ s = await st(); step('home', { want: s.want, playing: s.playing }); check(s.want
 w = await waitFor(x => x.playing === 'pop', 90000, 'pop plays');
 step('pop playing', { wallMs: w.wall });
 w = await waitFor(x => x.clips.length === 4, 120000, 'all four clips rendered in idle time');
+step('idle prefetch', { clips: w.s.clips.map(c => c.id), queue: w.s.queue, busy: w.s.busyKey, wall: w.wall });
 const ltIdle = await lt(t);
 step('all clips', { clips: w.s.clips, memoryMB: w.s.memoryMB, longTasksIdle: ltIdle, worst: Math.max(0, ...ltIdle.map(x => x[1])) });
 
@@ -120,10 +121,12 @@ check(v1 > v0, 'sfx should still play');
 const seams = await page.evaluate(() => {
   const E = SB.audio._test.E, r = {};
   for (const id in E.pcm) {
-    const c = E.pcm[id], l0 = Math.round(c.loopStart * c.sr), l1 = c.frames;
-    const jump = Math.max(Math.abs(c.L[l1 - 1] - c.L[l0]), Math.abs(c.R[l1 - 1] - c.R[l0])) / 32767;
-    let s = 0, n = 0; for (let i = l0; i < l0 + 44100; i++) { s += Math.abs(c.L[i + 1] - c.L[i]) / 32767; n++; }
-    let mx = 0; for (let i = l0; i < l0 + 44100; i++) mx = Math.max(mx, Math.abs(c.L[i + 1] - c.L[i]) / 32767);
+    const c = E.pcm[id], sc = c.buffer ? 1 : 32767;
+    const L = c.buffer ? c.buffer.getChannelData(0) : c.L, R = c.buffer ? c.buffer.getChannelData(1) : c.R;
+    const l0 = Math.round(c.loopStart * c.sr), l1 = Math.round(c.loopEnd * c.sr);
+    const jump = Math.max(Math.abs(L[l1 - 1] - L[l0]), Math.abs(R[l1 - 1] - R[l0])) / sc;
+    let s = 0, n = 0; for (let i = l0; i < l0 + c.sr; i++) { s += Math.abs(L[i + 1] - L[i]) / sc; n++; }
+    let mx = 0; for (let i = l0; i < l0 + c.sr; i++) mx = Math.max(mx, Math.abs(L[i + 1] - L[i]) / sc);
     r[id] = { loop: [c.loopStart.toFixed(3), c.loopEnd.toFixed(3)], seamJump: +jump.toFixed(4), meanStep: +(s / n).toFixed(4), maxStep: +mx.toFixed(4) };
   }
   return r;

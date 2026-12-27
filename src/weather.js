@@ -33,6 +33,22 @@
   const TIMEOUT_MS = 9000;
   const MET_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
   const OM_URL = 'https://api.open-meteo.com/v1/forecast';
+  // The GitHub Pages version, where live weather and location work. The Claude page's frame blocks outside
+  // requests and the device location, so there the game says so and links here instead of failing silently.
+  const PAGES_URL = 'https://fourier18.github.io/skybind/';
+  // Where the game is running: 'claude' (the Claude page: no outside requests, no location), 'pages', 'file' or a host name.
+  function host() {
+    try {
+      if (typeof window !== 'undefined' && window.claude && typeof window.claude.use === 'function') return 'claude';
+      const h = (typeof location !== 'undefined' && location.hostname) || '';
+      if (/(^|\.)github\.io$/.test(h)) return 'pages';
+      if (typeof location !== 'undefined' && location.protocol === 'file:') return 'file';
+      return h || 'unknown';
+    } catch (e) { return 'unknown'; }
+  }
+  function canGoLive() { return host() !== 'claude'; }
+  function logTry(data) { try { if (SB.log && SB.log.record) SB.log.record('location', Object.assign({ host: host() }, data)); } catch (e) { /* never throws */ } }
+  function errText(e) { return String((e && (e.message || e.name)) || e || 'error').slice(0, 120); }
   const GEO_URL = 'https://geocoding-api.open-meteo.com/v1/search';
   const PROVIDERS = { met: 'MET Norway (CC BY 4.0)', openmeteo: 'Open-Meteo (CC BY 4.0)' };
 
@@ -209,11 +225,14 @@
     }
     st.loading = true;
     emit('weatherStatus', { loading: true });
+    let metErr = null, omErr = null;
     inflight = getJSON(metUrl(p)).then(j => save('met', parseMet(j), p))
-      .catch(() => getJSON(omUrl(p)).then(j => save('openmeteo', parseOpenMeteo(j), p)))
-      .catch(() => {
+      .catch(e => { metErr = errText(e); return getJSON(omUrl(p)).then(j => save('openmeteo', parseOpenMeteo(j), p)); })
+      .then(res => { logTry({ method: 'weather', ok: true, provider: res.source, metError: metErr }); return res; }, e => {
+        omErr = errText(e);
         st.reason = offline() ? 'offline' : 'blocked';
         st.failedAt = Date.now(); st.failedFor = placeKey(p);
+        logTry({ method: 'weather', ok: false, reason: st.reason, metError: metErr, omError: omErr });
         return { ok: false, changed: true, reason: st.reason };
       })
       .then(res => { st.loading = false; inflight = null; emit('weatherStatus', { loading: false, ok: res.ok }); return res; });
@@ -238,6 +257,9 @@
   // locate() -> Promise<place>. Call only from the player's tap (it asks for the device location).
   // Rejects with Error('nogeo' | 'denied' | 'unavailable').
   function locate() {
+    return locate0().then(pl => { logTry({ method: 'gps', ok: true }); return pl; }, e => { logTry({ method: 'gps', ok: false, error: errText(e) }); throw e; });
+  }
+  function locate0() {
     return new Promise((resolve, reject) => {
       let geo = null;
       try { geo = typeof navigator !== 'undefined' && navigator.geolocation; } catch (e) { geo = null; }
@@ -247,7 +269,7 @@
           const lat = pos.coords.latitude, lon = pos.coords.longitude;
           const pl = setPlace({ name: 'Near ' + r1(lat).toFixed(1) + ', ' + r1(lon).toFixed(1), lat, lon });
           if (pl) resolve(pl); else reject(new Error('unavailable'));
-        }, err => reject(new Error(err && err.code === 1 ? 'denied' : 'unavailable')), { enableHighAccuracy: false, timeout: 15000, maximumAge: 30 * 60 * 1000 });
+        }, err => reject(new Error(err && err.code === 1 ? 'denied' : err && err.code === 3 ? 'timeout' : 'unavailable')), { enableHighAccuracy: false, timeout: 15000, maximumAge: 30 * 60 * 1000 });
       } catch (e) { reject(new Error('nogeo')); }
     });
   }
@@ -255,6 +277,9 @@
   function search(q) {
     q = String(q || '').trim();
     if (q.length < 2) return Promise.resolve([]);
+    return search0(q).then(list => { logTry({ method: 'search', ok: true, results: list.length }); return list; }, e => { logTry({ method: 'search', ok: false, error: errText(e) }); throw e; });
+  }
+  function search0(q) {
     return getJSON(GEO_URL + '?name=' + encodeURIComponent(q) + '&count=5&language=en&format=json').then(j => {
       const list = (j && Array.isArray(j.results)) ? j.results : [];
       return list.filter(r => typeof r.latitude === 'number' && typeof r.longitude === 'number').slice(0, 5).map(r => ({
@@ -292,7 +317,7 @@
     name(kind) { const k = BY_ID[kind]; return k ? k.name : 'Mild'; },
     refresh,
     place() { return readPlace(); },
-    setPlace, clearPlace, locate, search,
+    setPlace, clearPlace, locate, search, host, canGoLive, PAGES_URL,
     // { live (applies on dateKey), loading, reason: null | 'noplace' | 'blocked' | 'offline', place, stale, provider }
     status(dateKey) {
       const p = readPlace(), lv = liveFor(dateKey || realToday());

@@ -136,6 +136,8 @@
   function leaderOpen(st, id) { const H = SB.HEROINES[id]; return !!(H && H.playable && (!(H.unlockRuns | 0) || (st.unlocked && st.unlocked[id]))); }
   // Title: the troupe as slanted idol panels side by side
   function troupeSpread(ids) {
+    const one = tryf('shot', () => SB.art.shot('troupe'), null);
+    if (one) { const t1 = h('div', 'title-troupe one'); t1.innerHTML = '<img src="' + one + '" alt="Vivi, Mizore, Nyx and Tomoe" draggable="false" decoding="async">'; return t1; }
     const t = h('div', 'title-troupe');
     ids.forEach((id, i) => { const c = h('div', 'tt-card tt-' + i, portrait(id, 'idle', 'tall')); c.style.setProperty('--hc', heroCol(id)[0]); t.appendChild(c); });
     return t;
@@ -219,7 +221,7 @@
     const ov = h('div', 'vs-intro vs-' + (ctx.mode || 'rival'));
     ov.style.setProperty('--hc', heroCol(foe)[0]); ov.style.setProperty('--ha', heroCol(foe)[1]); ov.style.setProperty('--mc', heroCol(me)[0]);
     ov.appendChild(h('div', 'vs-rays'));
-    ov.appendChild(h('div', 'vs-foe', portrait(foe, 'cut', 'full')));
+    ov.appendChild(h('div', 'vs-foe', portrait(foe, 'versus', 'full')));
     const top = h('div', 'vs-top');
     top.appendChild(fit(L[0], { max: 16, min: 12, lines: 1, cls: 'vs-kind' }));
     top.appendChild(fit(H.name, { max: 30, min: 16, lines: 1, cls: 'dela vs-name', short: firstName(foe) }));
@@ -265,6 +267,7 @@
   // TITLE
   // =====================================================================
   screens.title = function (cur) {
+    music('title');
     const el = h('div', 'title-scr');
     el.appendChild(troupeSpread(['nyx', 'vivi', 'mizore', 'tomoe']));
     el.insertAdjacentHTML('beforeend', '<div class="logo">' + (tryf('logo', () => SB.art.logo()) || '<h1>SKYBIND</h1>') + '</div>');
@@ -293,7 +296,7 @@
   screens.tutorial = function (cur) {
     music('home');
     const el = h('div', 'tut-intro');
-    el.innerHTML = '<div class="tut-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle', 'tall')) || '') + '</div>';
+    el.innerHTML = '<div class="tut-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'booth', 'tall')) || '') + '</div>';
     const box = h('div', 'speech panel');
     const nm = h('div', 'speech-name'); nm.appendChild(fit('Mizore Kanda · night radio', { max: 14, min: 12, lines: 1 })); box.appendChild(nm);
     const ln = h('div', 'speech-line'); ln.appendChild(fit("Signal's live. A wild Ramspark, right outside the dome!", { max: 20, min: 14, lines: 3 })); box.appendChild(ln);
@@ -480,8 +483,25 @@
   function lineageOfElement(el) { const lin = el && SB.LINEAGE_BY_ELEMENT[el]; return lin ? label(lin) + ' line' : null; }
   function geoMessage(e) {
     const m = e && e.message;
-    if (m === 'denied') return 'Location wasn\u2019t allowed. Search for your city instead.';
-    return 'This page can\u2019t read your location. Search for your city instead.';
+    if (m === 'denied') return 'Location is turned off for this site. Allow it in your browser\u2019s site settings, or search for your city instead.';
+    if (m === 'timeout') return 'Your phone didn\u2019t answer in time. Try again, or search for your city instead.';
+    if (m === 'nogeo') return 'This browser can\u2019t share your location. Search for your city instead.';
+    return 'Your phone couldn\u2019t find your location just now. Try again, or search for your city instead.';
+  }
+  // On the Claude page the frame blocks outside requests and the device location: say so plainly and link the
+  // GitHub Pages version, where live weather and location work.
+  function liveElsewhere(wrap, short) {
+    const n = para(short ? 'Live weather and your location work in the GitHub version of Skybind. On this page, set today\u2019s weather by hand.'
+      : 'This Claude page can\u2019t reach the internet or your location, so live weather, \u201cUse my location\u201d and the city search only work in the GitHub version of Skybind. Here, set today\u2019s weather by hand on the home screen.', 'w-status warn live-elsewhere');
+    n.dataset.id = 'live-elsewhere';
+    wrap.appendChild(n);
+    const a = h('a', 'btn cyan small live-link');
+    a.href = (SB.weather && SB.weather.PAGES_URL) || 'https://fourier18.github.io/skybind/';
+    a.target = '_blank'; a.rel = 'noopener';
+    a.dataset.id = 'live-link';
+    a.appendChild(fit('Open the GitHub version', { max: 15, min: 12, lines: 1 }));
+    a.addEventListener('click', () => { try { SB.log.record('location', { method: 'open-pages', host: SB.weather.host() }); } catch (e) { /* ignore */ } });
+    wrap.appendChild(a);
   }
   // "Use my location": asks the device only on this tap, then fetches live weather.
   function useMyLocation(msgEl, after) {
@@ -523,6 +543,8 @@
       return wp;
     }
     // manual picker, clearly labelled
+    const elsewhere = !(tryf('weather.canGoLive', () => SB.weather.canGoLive(), true));
+    if (elsewhere) liveElsewhere(wp, true);
     let note;
     if (loading && stt.place) note = 'Checking live weather for ' + stt.place.name + '\u2026';
     else if (stt.reason === 'noplace') note = 'Set your place for live weather, or set today\u2019s weather by hand.';
@@ -530,8 +552,9 @@
     else note = 'Live weather can\u2019t load here; set today\u2019s weather.';
     const nt = para(note, 'w-status' + (stt.reason && stt.reason !== 'noplace' && !loading ? ' warn' : ''));
     nt.dataset.id = 'w-status';
-    wp.appendChild(nt);
-    if (stt.reason === 'noplace') {
+    if (!elsewhere) wp.appendChild(nt);
+    if (elsewhere) { /* no location controls here: they can't work in this frame */ }
+    else if (stt.reason === 'noplace') {
       const r = h('div', 'row2');
       r.appendChild(btn('Use my location', { cls: 'cyan small', id: 'w-gps', max: 14, onClick: () => useMyLocation(msg, () => rerenderHome(cur)) }));
       r.appendChild(btn('Search a city', { cls: 'small', id: 'w-city', max: 14, onClick: () => UI.go('settings', { from: 'home' }) }));
@@ -1147,6 +1170,10 @@
       for (let i = 0; i < 3; i++) {
         const sl = h('div', 'slot');
         sl.dataset.side = side; sl.dataset.lane = i;
+        // a labelled control, so screen readers and keyboards (and test browsers) can reach every lane
+        sl.setAttribute('role', 'button'); sl.tabIndex = 0;
+        sl.setAttribute('aria-label', (side === 'p' ? 'Your lane ' : 'Their lane ') + (i + 1));
+        sl.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); tapSlot(ctx, side, i); } });
         sl.addEventListener('click', () => tapSlot(ctx, side, i));
         attachLongPress(sl, () => { const u = ctx.s[side].lanes[i]; if (u) showDetail(ctx, u); });
         box.appendChild(sl);
@@ -1892,6 +1919,8 @@
         const el = unitEl(ctx, 'e', e.lane);
         if (el) { burst(el, 'bind'); el.classList.add('binding'); }
         sfx('bind'); setTimeout(() => sfx('catch'), SB.ms(300));
+        // the leader's drawn bind flash, in the lower band (never over the board)
+        if (tryf('shot', () => SB.art.shot(ctx.s.p.leader + '-bind'), null) && ctx.els.lower) tryf('cutIn', () => SB.fx.cutIn(ctx.els.lower, ctx.s.p.leader, 'Bind!', null, { shot: ctx.s.p.leader + '-bind' }));
         flashMid(ctx, 'Bound! ' + def((e.instance && e.instance.cardId) || (el && '')).name, 'gold big');
         if (e.instance) {
           ctx.boundList = ctx.boundList || []; ctx.boundList.push(e.instance);
@@ -2384,6 +2413,7 @@
     let results = [];
     const renderLoc = (msgText, bad) => {
       locBody.innerHTML = '';
+      if (!(tryf('weather.canGoLive', () => SB.weather.canGoLive(), true))) { liveElsewhere(locBody, false); return; }
       const pl = tryf('weather.place', () => SB.weather.place(), null);
       const stt = tryf('weather.status', () => SB.weather.status(U.dateKey()), null) || {};
       const coordTxt = pl ? pl.lat.toFixed(1) + ', ' + pl.lon.toFixed(1) : '';

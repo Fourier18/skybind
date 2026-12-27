@@ -620,3 +620,7 @@ body { background: radial-gradient(90% 60% at 20% 0%, #4A16A8 0%, transparent 62
 .tb-face, .tip-face, .radio-face, .bb-face .bb-portrait, .reading .r-face, .obs-host-face { box-shadow: 0 0 10px rgba(25, 239, 255, .45); }
 .res-big-hero { grid-column: 1 / -1; justify-self: center; width: 220px; height: 330px; border-radius: 18px; overflow: hidden;
   border: 2px solid var(--goldHi); box-shadow: 0 0 0 3px #0A0730, 0 0 26px rgba(255, 46, 154, .6); }
+
+/* Claude page: live weather lives in the GitHub version (v0.2.1) */
+.live-elsewhere { margin: 2px 0 8px; line-height: 1.35; }
+a.live-link { display: flex; align-items: center; justify-content: center; text-decoration: none; min-height: 44px; margin: 0 0 8px; }

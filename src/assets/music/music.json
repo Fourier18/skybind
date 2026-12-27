@@ -1,0 +1,38 @@
+{
+ "pre": 4410,
+ "mark": 200,
+ "clips": {
+  "jpop": {
+   "frames": 1552320,
+   "sr": 44100,
+   "loopStart": 6.4,
+   "loopEnd": 35.2,
+   "title": "Starlit Overture",
+   "bpm": 150
+  },
+  "pop": {
+   "frames": 1940400,
+   "sr": 44100,
+   "loopStart": 8,
+   "loopEnd": 44,
+   "title": "Skyline Promise",
+   "bpm": 120
+  },
+  "metal": {
+   "frames": 1764000,
+   "sr": 44100,
+   "loopStart": 5.714285714285714,
+   "loopEnd": 40,
+   "title": "Thunderhead Charge",
+   "bpm": 168
+  },
+  "jmetal": {
+   "frames": 1448337,
+   "sr": 44100,
+   "loopStart": 5.052630385487529,
+   "loopEnd": 32.84210884353742,
+   "title": "Crimson Eclipse",
+   "bpm": 190
+  }
+ }
+}

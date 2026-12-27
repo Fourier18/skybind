@@ -283,6 +283,58 @@
     return { winRate: winRate, offer: winRate >= 0.3, runs: runs, ms: Date.now() - t0 };
   }
 
-  SB.ai = { plan: plan, secondWind: secondWind, finisherChoice: finisherChoice, LEVELS: LEVELS, _fastPlan: fastPlan };
+  // ---- learner policy (v0.2.1): an estimate of a new human who doesn't know the rules yet ----
+  // Plays affordable cards in random order onto random legal targets (preferring empty lanes for creatures, as the
+  // lane glow suggests), Binds a lit creature most of the time (the tutorial teaches it), often misses a ready
+  // Finisher, never uses Hold. o.follow (0..1): chance per turn that it follows the game's play hint instead (the
+  // hint is the mid-skill plan, SB.ai.hint below). Queues straight onto s for side 'p'. rnd: () -> [0,1).
+  function learnerTurn(s, rnd, o) {
+    o = o || {};
+    if (!s || s.over) return [];
+    if (o.follow && rnd() < o.follow) return B().autoPlay(s, 'p', 'player');
+    const done = [];
+    const wild = !s.e.leader;
+    if (wild) {
+      for (let l = 0; l < 3; l++) {
+        if (s.bindable[l] && s.e.lanes[l] && s.binds > 0 && s.starlight >= 1 && rnd() < (o.bindP == null ? 0.85 : o.bindP)) {
+          const ev = B().bind(s, l); if (ev.length) done.push({ kind: 'bind', lane: l });
+          if (s.over) return done;
+        }
+      }
+    }
+    const L0 = B().legal(s);
+    if (L0.finisher && rnd() < (o.finP == null ? 0.5 : o.finP)) { if (B().queueFinisher(s).ok) done.push({ kind: 'finisher' }); }
+    for (let k = 0; k < 8; k++) {
+      const L = B().legal(s);
+      const ids = Object.keys(L.hand).filter(u => L.hand[u].playable);
+      if (!ids.length || rnd() < (o.stopP == null ? 0.15 : o.stopP)) break;
+      const uid = ids[Math.floor(rnd() * ids.length)];
+      const h = s.p.hand.find(x => x.uid === uid), d = D(h.cardId), ts = L.hand[uid].targets;
+      let a = null;
+      if (d.kind === 'creature') {
+        const free = ts.filter(t => t && typeof t === 'object' && !s.p.lanes[t.lane] && !s.queued.some(q => q.kind === 'creature' && q.lane === t.lane));
+        const pool = free.length && rnd() < 0.8 ? free : ts.filter(t => t && typeof t === 'object' && !s.queued.some(q => q.kind === 'creature' && q.lane === t.lane));
+        if (!pool.length) continue;
+        const t = pool[Math.floor(rnd() * pool.length)];
+        a = { uid, lane: t.lane, target: { side: 'p', lane: t.lane } };
+      } else {
+        const t = ts[Math.floor(rnd() * ts.length)];
+        if (t && typeof t === 'object' && Array.isArray(t.to)) { if (!t.to.length) continue; a = { uid, lane: t.to[Math.floor(rnd() * t.to.length)], target: { side: 'p', lane: t.lane } }; }
+        else a = { uid, target: t, lane: t && typeof t === 'object' ? t.lane : undefined };
+      }
+      const r = B().queue(s, a);
+      if (r.ok) done.push(a);
+    }
+    return done;
+  }
+
+  // ---- play hint (v0.2.1): the mid-skill plan for the player, without changing s ----
+  // -> [{ kind: 'bind' | 'finisher' | 'creature' | 'tactic' | 'hold', uid, cardId, lane, target }]
+  function hint(s) {
+    if (!s || s.over) return [];
+    try { const c = B().clone(s); c._sim = true; c.skyLog = null; return plan(c, 'p', 'player') || []; } catch (e) { return []; }
+  }
+
+  SB.ai = { plan: plan, secondWind: secondWind, finisherChoice: finisherChoice, LEVELS: LEVELS, _fastPlan: fastPlan, learnerTurn: learnerTurn, hint: hint };
 })(globalThis.SB = globalThis.SB || {});
 if (typeof module !== 'undefined') module.exports = globalThis.SB;

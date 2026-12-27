@@ -2,7 +2,7 @@
 
 Skybind (working title) is a fast anime creature card battler that runs on the real sky.
 
-Current version: **v0.3.0** (shown in Settings). v0.1.0 was the first build.
+Current version: **v0.3.1** (shown in Settings). v0.1.0 was the first build.
 
 **Play it in your phone's browser:** https://fourier18.github.io/skybind/
 

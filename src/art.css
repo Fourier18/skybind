@@ -213,3 +213,6 @@
 .title-troupe.one { display: block; background: none !important; border: 0; box-shadow: none; }
 .title-troupe.one::before, .title-troupe.one::after { display: none !important; }
 .title-troupe.one img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 70%; display: block; filter: drop-shadow(0 0 18px rgba(255,46,154,.45)); }
+
+/* v0.2.4: drawn shots fill every crop box (face circles, busts), not only full/tall */
+.hp > .hp-shot { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }

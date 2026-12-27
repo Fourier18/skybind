@@ -219,9 +219,9 @@ const shrineO = nodesOf(exO).find(n => n.type === 'shrine');
 const o0 = exO.steps[0][0]; E.enter(exO, 0);
 E.finishNode(exO, o0, { result: 'win', hpLeft: 10, bound: [] });
 check('expedition: Ophiuchus season shrine heals 12; a wild win heals 3 + 2', E.shrineOptions(exO, shrineO)[0].amount === 12 && exO.hp === 15, 'hp ' + exO.hp + ', shrine ' + E.shrineOptions(exO, shrineO)[0].text);
-// expedition 1: no event nodes, no event spawns
+// expedition 1: the sky is on from the first expedition (v0.2.0), event nodes included
 const ex1 = E.create({ dateKey: '2027-08-12', daily: true, skyDay: S.day('2027-08-12'), weather: 'mild', expeditionIndex: 1, firstRun: true });
-check('expedition 1 (sky off): no sky event nodes', !nodesOf(ex1).some(n => n.bonus) && ex1.bonusNodes.length === 0);
+check('expedition 1 (sky on since v0.2.0): sky event nodes placed', ex1.skyOn === true && ex1.bonusNodes.length > 0 && nodesOf(ex1).some(n => n.bonus));
 // festival roaming and air festival Voltjay
 const oFest = E.roamOdds(S.day('2027-03-20'), 'mild'), oSep = E.roamOdds(S.day('2027-09-23'), 'mild');
 check('roaming: festival lineage roams more (Aries on the Festival of the Ram); Voltjay in the Festival of the Scales', oFest.aries > 0.3 && oSep.storm > 0 && Math.abs(Object.values(oSep).reduce((a, b) => a + b, 0) - 1) < 1e-9, 'aries ' + oFest.aries.toFixed(2) + ', voltjay ' + oSep.storm);

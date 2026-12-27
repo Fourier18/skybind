@@ -85,11 +85,12 @@
     const x = skyLayer.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
     const warm = scene.weather === 'heat' || scene.weather === 'clear';
     const g = x.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#070A24'); g.addColorStop(0.45, '#0B0F2E'); g.addColorStop(0.78, '#25125E'); g.addColorStop(1, warm ? '#8A1A6A' : '#3B1D7A');
+    // v0.2.0: a brighter, more saturated anime night (deep indigo with hot magenta and electric blue nebulae)
+    g.addColorStop(0, '#060824'); g.addColorStop(0.42, '#0D0B3A'); g.addColorStop(0.76, '#2C0F72'); g.addColorStop(1, warm ? '#A0137A' : '#4A16A8');
     x.fillStyle = g; x.fillRect(0, 0, W, H);
-    const neb = [[0.18, 0.3, '#3B1D7A'], [0.82, 0.55, '#5A1D8A'], [0.4, 0.78, '#1E2A8A'], [0.7, 0.16, '#2A1468']];
-    neb.forEach(n => { x.globalAlpha = 0.6; x.drawImage(blobSprite(n[2], 400, 260, 1), n[0] * W - 200, n[1] * H - 130); });
-    x.globalAlpha = 0.16; x.drawImage(sprites.bigMag, W * 0.62, H * 0.36, 280, 280); x.drawImage(sprites.bigCyan, -70, H * 0.6, 250, 250);
+    const neb = [[0.16, 0.28, '#5B1CC8'], [0.84, 0.52, '#B0168E'], [0.36, 0.8, '#1446D8'], [0.72, 0.14, '#3A16A8'], [0.5, 0.5, '#2A0E7A']];
+    neb.forEach(n => { x.globalAlpha = 0.62; x.drawImage(blobSprite(n[2], 420, 280, 1), n[0] * W - 210, n[1] * H - 140); });
+    x.globalAlpha = 0.3; x.drawImage(sprites.bigMag, W * 0.6, H * 0.34, 300, 300); x.drawImage(sprites.bigCyan, -80, H * 0.58, 270, 270);
     x.globalAlpha = 1;
     const r = SB.util.rng(12345);
     for (let i = 0; i < Math.round(W * H / 2400); i++) { x.fillStyle = r() < 0.15 ? '#FFF0A8' : r() < 0.3 ? '#BFF8FF' : '#FFFFFF'; x.globalAlpha = 0.25 + r() * 0.45; const s = r() < 0.9 ? 1 : 1.6; x.fillRect(r() * W, r() * H, s, s); }
@@ -378,17 +379,21 @@
   function prepHero(id) {
     if (!hasDOM || !SB.art || !SB.art.portraitURI) return null;
     if (heroPre[id]) return heroPre[id];
+    const uri = SB.art.portraitURI(id);
+    if (!uri) return null;   // no embedded image: the cut-in shows its colour band only
     const rec = heroPre[id] = { img: new Image(), canvas: null };
     rec.img.onload = () => {
       try {
         const h = Math.round(240 * Math.min(2, window.devicePixelRatio || 1)), w = Math.round(h * 200 / 260);
-        const c = mkCanvas(w, h); c.getContext('2d').drawImage(rec.img, 0, 0, w, h); rec.canvas = c;
+        const c = mkCanvas(w, h), g = c.getContext('2d');
+        if (!(SB.art.drawPortrait && SB.art.drawPortrait(g, rec.img, id, 'bust', w, h))) g.drawImage(rec.img, 0, 0, w, h);
+        rec.canvas = c;
       } catch (e) { rec.canvas = null; }
     };
-    rec.img.src = SB.art.portraitURI(id, 'cut');
+    rec.img.src = uri;
     return rec;
   }
-  function prepAll(ids) { (ids || ['vivi', 'mizore', 'nyx', 'tomoe']).forEach(prepHero); }
+  function prepAll(ids) { (ids || SB.HERO_ORDER || ['vivi', 'mizore', 'nyx', 'tomoe']).forEach(prepHero); }
 
   // ---------- cut-in (inside the band only) ----------
   function cutIn(bandEl, heroId, moveName, element, opts) {
@@ -422,7 +427,7 @@
     ov.querySelector('.ci-name').style.fontSize = fs + 'px';
     ov.querySelector('.ci-name small').style.fontSize = Math.max(11, Math.min(16, fs * 0.42)) + 'px';
     nameEl.style.display = 'block'; nameEl.style.overflow = 'hidden';
-    nameEl.style.lineHeight = '1.05';
+    nameEl.style.lineHeight = '1.5';   // Dela Gothic One's glyphs (descenders too) need about 1.5 em, or overflow:hidden cuts their tops
     if (SB.fitText) SB.fitText(nameEl, { max: fs, min: 12, lines: twoLines ? 2 : 1 });
     const heroEl = ov.querySelector('.ci-hero'), dir = flip ? 1 : -1;
     const anims = [];

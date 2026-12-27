@@ -146,16 +146,14 @@ The current season's theme leads the soundtrack. Local weather adds a layer, suc
 
 ## Cast
 
-Every character is an adult with a stated age.
+The game has four heroines, all adults with stated ages, drawn as anime illustrations in coordinated K-pop idol stage costumes (v0.2.0).
 
-| Character | Age | Role | Look |
-| --- | --- | --- | --- |
-| Dr. Aoi Fujisaki | 33 | Observatory director and astronomer, the science side | Storm-chaser jacket over a lab coat, star-chart tablet |
-| Vivi Arclight | 25 | Astrologer-showwoman who reads each day's chart | Top hat with zodiac charms, tailcoat, card-suit tattoos |
-| Hana Kirishima | 29 | Keeper of the Observatory merge forge | Work robes, tool belt, goggles pushed up |
-| Mizore Kanda | 26 | Night radio DJ who broadcasts the sky and weather | Oversized cardigan, headset, soft voice |
-| Tomoe Saeki | 34 | Champion who runs the ranked circuit | Tall, scar over one eye, haori over armour |
-| Nyx Calder | 30 | Rival who hunts eclipse creatures | Black bodysuit, white hair, crescent blade |
+| Character | Age | Role |
+| --- | --- | --- |
+| Vivi Arclight | 25 | Astrologer-showwoman, the player's first leader, who reads each day's sky on Home |
+| Mizore Kanda | 26 | Night radio DJ, the second playable leader, who guides new players and hosts the Observatory merge board |
+| Nyx Calder | 30 | Rival who hunts eclipse creatures |
+| Tomoe Saeki | 34 | Champion and the boss at the end of each expedition |
 
 ## Running it on a zero budget
 

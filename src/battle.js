@@ -7,6 +7,10 @@
 
   const HAND_MAX = 6, OPENING = 4, SL_MAX = 6, METER_MAX = 10;
   const WEATHER_FAVOURS = { mild: null, clear: 'fire', heat: 'fire', clouds: 'earth', fog: 'earth', rain: 'water', snow: 'water', wind: 'air', storm: 'air' };
+  // Every weather does something (Joshua, 26 Dec: "whatever the weather is, there should be an effect for it").
+  // Weather with a favoured element: those creatures +WEATHER_POWER power (both sides). Mild (calm) favours no
+  // element, so calm air gives both sides CALM_DRAW extra card in the opening hand instead.
+  const WEATHER_POWER = 1, CALM_DRAW = 1;
 
   // Finisher moves. Damage from a Finisher never charges a meter.
   const FINISHERS = {
@@ -34,8 +38,8 @@
   // ---- Sky / weather effects for this fight ----
   // Sky effects come from SB.sky.effects (agent F: the base flags plus the day's sky events, the same for
   // every player); levels: 1 = the usual effect, 2 = doubled (supermoon, super new moon, station days).
-  function effectsFor(mode, sky, weather) {
-    const fx = { discount: null, full: false, newMoon: false, mercury: false, mars: false, favour: null,
+  function effectsFor(mode, sky, weather, gentle) {
+    const fx = { gentle: !!gentle, discount: null, full: false, newMoon: false, mercury: false, mars: false, favour: null,
       fullLv: 0, newLv: 0, mercuryLv: 0, marsLv: 0, power: {}, cost: {}, strikeBonus: 0, drawBonus: 0, darkGuard: 0, festival: null, eventBanners: [], events: [] };
     if (mode !== 'tutorial' && sky) {
       fx.discount = sky.discountElement || null;
@@ -60,8 +64,59 @@
       try { fav = SB.weather && typeof SB.weather.favours === 'function' ? SB.weather.favours(kind) : undefined; } catch (e) { fav = undefined; }
       fx.favour = fav !== undefined ? (fav || null) : (WEATHER_FAVOURS[kind] || null);
       fx.weatherKind = kind;
+      fx.calm = !fx.favour && kind === 'mild' ? CALM_DRAW : 0;
     }
+    if (fx.power && Object.keys(fx.power).length) fx.powerSrc = powerSources(sky, fx.power);
     return fx;
+  }
+  // Which sky events give each element its event power (the merged value is capped in SB.sky.effects, so the
+  // sources are trimmed to add up to exactly fx.power[el]).
+  function powerSources(sky, power) {
+    const out = {};
+    const evs = ((sky && sky.events) || []).slice().sort((a, b) => (b.rank || 0) - (a.rank || 0));
+    Object.keys(power).forEach(el => {
+      let left = power[el] || 0;
+      const list = [];
+      evs.forEach(ev => {
+        const n = ev.effects && ev.effects.power && ev.effects.power[el];
+        if (!n || left <= 0) return;
+        const k = Math.min(n, left); left -= k;
+        list.push({ id: ev.id, name: ev.name || ev.kind || 'Sky event', kind: ev.kind || null, n: k });
+      });
+      if (left > 0) list.push({ id: 'events', name: 'Sky events', kind: null, n: left });
+      out[el] = list;
+    });
+    return out;
+  }
+  // The sky and weather parts of a creature's power, exactly as basePower adds them: [{ key, name, n }].
+  function powerParts(fx, mode, side, element, moonlit) {
+    const out = [];
+    if (!fx) return out;
+    if (fx.gentle && side === 'e') return out;   // first expedition: the sky's power boosts help your side only
+    if (fx.favour && element === fx.favour) out.push({ key: 'weather', name: weatherName(fx.weatherKind), n: WEATHER_POWER });
+    if (fx.full && (element === 'moon' || moonlit)) out.push({ key: fx.fullLv >= 2 ? 'supermoon' : 'fullmoon', name: fx.fullLv >= 2 ? 'Supermoon' : 'Full Moon', n: TF('moonlit') * (fx.fullLv >= 2 ? 2 : 1) });
+    if (fx.newMoon && mode === 'wild' && side === 'e') out.push({ key: 'newmoon', name: fx.newLv >= 2 ? 'Super new Moon' : 'New Moon', n: 1 });
+    if (fx.power && fx.power[element]) {
+      const src = (fx.powerSrc && fx.powerSrc[element]) || [{ id: 'events', name: 'Sky events', n: fx.power[element] }];
+      src.forEach(x => out.push({ key: 'ev:' + x.id, name: x.name, n: x.n }));
+    }
+    return out;
+  }
+  // The sky parts of a creature's Starlight cost, exactly as costOf adds them: [{ key, name, n }] (n < 0 is cheaper).
+  function costParts(fx, element, sky) {
+    const out = [];
+    if (!fx) return out;
+    if (fx.discount && element === fx.discount) {
+      const c = sky && sky.moon && sky.moon.star ? (SB.CONSTELLATIONS || []).find(x => x.id === sky.moon.star) : null;
+      out.push({ key: 'moonstar', name: 'Moon among ' + (c ? poss(c.name) : 'the') + ' stars', n: -1 });
+    }
+    if (fx.cost && fx.cost[element]) out.push({ key: 'evcost', name: 'Sky events', n: fx.cost[element] });
+    return out;
+  }
+  function weatherName(kind) {
+    let n = null;
+    try { n = SB.weather && SB.weather.name ? SB.weather.name(kind) : null; } catch (e) { n = null; }
+    return n || (kind ? String(kind).charAt(0).toUpperCase() + String(kind).slice(1) : 'Weather');
   }
   function bannersFor(s) {
     const b = [], fx = s.fx, E = SB.ELEMENTS;
@@ -69,7 +124,7 @@
       let star = '';
       if (s.sky && s.sky.moon && s.sky.moon.star) {
         const c = (SB.CONSTELLATIONS || []).find(x => x.id === s.sky.moon.star);
-        if (c) star = 'Moon among ' + c.name + '\u2019s stars: ';
+        if (c) star = 'Moon among ' + poss(c.name) + ' stars: ';
       }
       b.push(star + E[fx.discount].name + ' costs 1 less');
     } else if (s.sky && s.mode !== 'tutorial' && s.sky.moon && s.sky.moon.star === 'ophiuchus') {
@@ -78,7 +133,8 @@
     const lv = k => fx[k] || (fx[k.replace('Lv', '')] ? 1 : 0);
     if (lv('fullLv') >= 2) b.push('Supermoon: Moon cards +' + (TF('moonlit') * 2) + ' power');
     else if (fx.full) b.push('Full moon: Moon cards +2 power');
-    if (fx.newMoon && s.mode === 'wild') b.push(lv('newLv') >= 2 ? 'Super new moon: wild creatures +1 power, +1 guard' : 'New moon: wild creatures +1 power');
+    if (fx.newMoon && s.mode === 'wild' && fx.gentle) b.push('New moon: Darkmoon forms, no stronger yet');
+    else if (fx.newMoon && s.mode === 'wild') b.push(lv('newLv') >= 2 ? 'Super new moon: wild creatures +1 power, +1 guard' : 'New moon: wild creatures +1 power');
     if (lv('mercuryLv') >= 2) b.push('Mercury stands still: bottom draws on turns 3 and 5');
     else if (fx.mercury) b.push('Mercury retrograde: bottom draw on turn 3');
     if (lv('marsLv') >= 2) b.push('Mars stands still: Strikes defend, +2 stronger');
@@ -87,7 +143,9 @@
     (fx.eventBanners || []).forEach(t => { if (/^(Supermoon|Super new moon|Mercury stands still|Mars stands still)/.test(t)) return; if (b.indexOf(t) < 0) b.push(t); });
     if (fx.favour && E[fx.favour]) {
       const k = fx.weatherKind ? fx.weatherKind[0].toUpperCase() + fx.weatherKind.slice(1) : 'Weather';
-      b.push(k + ': ' + E[fx.favour].name.toLowerCase() + ' creatures +1 power');
+      b.push(k + ': ' + (fx.gentle ? 'your ' : '') + E[fx.favour].name.toLowerCase() + ' creatures +' + WEATHER_POWER + ' power');
+    } else if (fx.calm) {
+      b.push('Calm weather: ' + (s.e.leader ? 'both sides open' : 'you open') + ' with ' + (OPENING + (fx.drawBonus || 0) + fx.calm) + ' cards');
     }
     return b;
   }
@@ -97,8 +155,7 @@
     const d = def(cardId);
     if (!d) return 99;
     let c = d.cost;
-    if (d.kind === 'creature' && s.fx.discount && d.element === s.fx.discount) c -= 1;
-    if (d.kind === 'creature' && s.fx.cost && s.fx.cost[d.element]) c += s.fx.cost[d.element];
+    if (d.kind === 'creature') costParts(s.fx, d.element, s.sky).forEach(x => { c += x.n; });
     return Math.max(1, c);
   }
   function has(u, t) { return u.traits.indexOf(t) >= 0; }
@@ -107,11 +164,13 @@
     const d = def(u.cardId);
     let p = d.power;
     if (u.loaner) p = Math.max(1, p - 1);
-    if (s.fx.favour && u.element === s.fx.favour) p += 1;
-    if (s.fx.full && (u.element === 'moon' || has(u, 'moonlit'))) p += TF('moonlit') * (s.fx.fullLv >= 2 ? 2 : 1);   // applied once; doubled at a supermoon
-    if (s.fx.newMoon && s.mode === 'wild' && side === 'e') p += 1;          // Darkmoon forms
-    if (s.fx.power && s.fx.power[u.element]) p += s.fx.power[u.element];   // sky events: festivals, conjunctions, stations
-    return p;
+    // weather (+1 to its element), full Moon (Moon cards, once; doubled at a supermoon), new Moon (Darkmoon
+    // wild forms +1), sky events (festivals, conjunctions, stations); see powerParts
+    const parts = powerParts(s.fx, s.mode, side, u.element, has(u, 'moonlit'));
+    let sk = 0;
+    parts.forEach(x => { sk += x.n; });
+    u.skyP = sk; u.skyBy = parts.length ? parts : null;
+    return p + sk;
   }
   function refreshPower(s, side, u) {
     u.fresh = u.landedTurn === s.turn;
@@ -130,9 +189,9 @@
     if (entry.inst) u.inst = entry.inst;
     // sky marks: a marked creature (caught during a sky event) gets +MARK_GUARD guard
     const marks = entry.marks || (entry.inst && entry.inst.marks);
-    if (marks && marks.length && !entry.loaner) { const g = SB.cards.MARK_GUARD || 1; u.guard += g; u.maxGuard += g; u.minG = u.guard; u.marked = true; u.markKinds = (entry.markKinds || (entry.inst && entry.inst.markKinds) || []).slice(); }
+    if (marks && marks.length && !entry.loaner && !(s.fx.gentle && side === 'e')) { const g = SB.cards.MARK_GUARD || 1; u.guard += g; u.maxGuard += g; u.minG = u.guard; u.marked = true; u.markKinds = (entry.markKinds || (entry.inst && entry.inst.markKinds) || []).slice(); }
     // super new moon: Darkmoon forms also +1 guard
-    if (side === 'e' && s.mode === 'wild' && s.fx.darkGuard) { u.guard += s.fx.darkGuard; u.maxGuard += s.fx.darkGuard; u.minG = u.guard; }
+    if (side === 'e' && s.mode === 'wild' && s.fx.darkGuard && !s.fx.gentle) { u.guard += s.fx.darkGuard; u.maxGuard += s.fx.darkGuard; u.minG = u.guard; }
     refreshPower(s, side, u);
     return u;
   }
@@ -169,13 +228,15 @@
       v: 1, mode: mode, seed: seed, rs: seed | 0, turn: 0,
       maxTurns: cfg.turnLimit || (wild ? 5 : 8),
       starlight: 0, starlightMax: 0, starlightCap: SL_MAX, over: null,
-      sky: sky, weather: weather, fx: effectsFor(mode, sky, weather), tutorial: tut,
+      sky: sky, weather: weather, fx: effectsFor(mode, sky, weather, !!cfg.gentle), tutorial: tut,
       p: sideBlank(pl.leader || 'vivi', pl.hp || 20),
       e: sideBlank(wild ? null : (foe.leader || (mode === 'boss' ? 'tomoe' : 'nyx')), wild ? 0 : (foe.hp || 20)),
       eLevel: foe.level || (mode === 'boss' ? 'boss' : mode === 'rival' ? 'rival' : 'wild'),
       queued: [], ePlan: [], binds: wild ? (cfg.binds == null ? (tut ? 1 : 5) : cfg.binds) : 0,
       bindable: [false, false, false], log: [], banners: [], bound: [],
-      stats: { dealt: 0, taken: 0, played: [], ePlayed: [], wildShattered: 0, wildTotal: 0, binds: 0, secondWinds: 0 }
+      stats: { dealt: 0, taken: 0, played: [], ePlayed: [], wildShattered: 0, wildTotal: 0, binds: 0, secondWinds: 0 },
+      // what the sky and weather did in this fight (for the result line): damage from sky power, by cause
+      skyLog: { p: { dmg: 0, by: {} }, e: { dmg: 0, by: {} }, saved: 0, savedBy: {}, cards: 0 }
     };
     if (pl.maxHp) s.p.maxHp = pl.maxHp;
     if (pl.finisher) s.p.finisher = Math.min(METER_MAX, pl.finisher);
@@ -255,7 +316,8 @@
     ev.push({ t: 'turn', n: s.turn, starlight: sl });
     const sides = s.e.leader ? ['p', 'e'] : ['p'];
     // opening hand of 4 on turn 1, then 1 draw every turn (turn 1 included; not in the tutorial's fixed deal)
-    if (s.turn === 1) sides.forEach(side => { for (let i = 0; i < OPENING + (s.fx.drawBonus || 0); i++) drawOne(s, side, ev, false); });
+    if (s.turn === 1) sides.forEach(side => { for (let i = 0; i < OPENING + (s.fx.drawBonus || 0) + (s.fx.calm || 0); i++) drawOne(s, side, ev, false); });
+    if (s.turn === 1 && s.skyLog) s.skyLog.cards = (s.fx.drawBonus || 0) + (s.fx.calm || 0);
     if (!(s.tutorial && s.turn === 1)) {
       const bottom = s.fx.mercury && (s.turn === 3 || (s.turn === 5 && s.fx.mercuryLv >= 2));
       sides.forEach(side => drawOne(s, side, ev, bottom));
@@ -549,6 +611,10 @@
     const u = makeUnit(s, side, a.hand || { uid: a.uid, cardId: a.cardId }, s.turn);
     S.lanes[a.lane] = u;
     if (side === 'p') s.stats.played.push(a.cardId); else s.stats.ePlayed.push(a.cardId);   // a Hold set on this lane carries over to the new creature
+    if (side === 'p' && s.skyLog && typeof a.cost === 'number') {   // Starlight the sky saved (or cost) on this play
+      const dd = def(a.cardId), sv = dd ? dd.cost - a.cost : 0;
+      if (sv) { s.skyLog.saved += sv; const k = sv > 0 ? 'moonstar' : 'evcost'; s.skyLog.savedBy[k] = (s.skyLog.savedBy[k] || 0) + sv; }
+    }
     ev.push({ t: 'land', side: side, lane: a.lane, uid: u.uid, cardId: u.cardId, replaced: old ? old.uid : null });
     if (has(u, 'charge')) ev.push({ t: 'trait', side: side, lane: a.lane, trait: 'charge' });
     if (has(u, 'starcharge')) ev.push({ t: 'trait', side: side, lane: a.lane, trait: 'starcharge' });
@@ -568,6 +634,20 @@
     void pending;
   }
 
+  // The sky's share of a hit: up to the attacker's sky power (u.skyP), split over its causes in order.
+  function skyHit(s, side, A, dealt) {
+    if (!s.skyLog || !A || !(A.skyP > 0) || !(dealt > 0)) return;
+    let left = Math.min(A.skyP, dealt);
+    const L = s.skyLog[side];
+    L.dmg += left;
+    (A.skyBy || []).forEach(x => {
+      if (left <= 0 || !(x.n > 0)) return;
+      const k = Math.min(x.n, left); left -= k;
+      L.by[x.key] = (L.by[x.key] || 0) + k;
+      if (!s.skyLog.names) s.skyLog.names = {};
+      s.skyLog.names[x.key] = x.name;
+    });
+  }
   function strikeDmg(att, tgt) {
     const edge = !!(att.element && tgt.element && SB.beats(att.element, tgt.element));
     const raw = att.power + (edge ? 2 : 0);
@@ -606,6 +686,7 @@
           const d = hurtUnit(s, os, l, k.raw, side, false);
           let pierce = 0;
           if (has(A, 'pierce') && s[os].leader) { pierce = Math.max(0, d - Math.max(0, before)); if (pierce > 0) pending[os] += pierce; }
+          skyHit(s, side, A, Math.min(d, Math.max(0, before)) + pierce);
           ev.push({ t: 'hit', from: { side: side, lane: l }, to: { side: os, lane: l }, amount: d, edge: k.edge, pierce: pierce });
         };
         if (pf) { if (pCan) doHit('p', P, E); if (eCan && E.guard > 0) doHit('e', E, P); }
@@ -617,18 +698,20 @@
           if (kp) {
             const d = hurtUnit(s, 'e', l, kp.raw, 'p', false); let pierce = 0;
             if (has(P, 'pierce') && s.e.leader) { pierce = Math.max(0, d - Math.max(0, gE)); if (pierce > 0) pending.e += pierce; }
+            skyHit(s, 'p', P, Math.min(d, Math.max(0, gE)) + pierce);
             ev.push({ t: 'hit', from: { side: 'p', lane: l }, to: { side: 'e', lane: l }, amount: d, edge: kp.edge, pierce: pierce });
           }
           if (ke) {
             const d = hurtUnit(s, 'p', l, ke.raw, 'e', false); let pierce = 0;
             if (has(E, 'pierce')) { pierce = Math.max(0, d - Math.max(0, gP)); if (pierce > 0) pending.p += pierce; }
+            skyHit(s, 'e', E, Math.min(d, Math.max(0, gP)) + pierce);
             ev.push({ t: 'hit', from: { side: 'e', lane: l }, to: { side: 'p', lane: l }, amount: d, edge: ke.edge, pierce: pierce });
           }
         }
       } else if (P && !E) {
-        if (pCan && s.e.leader) { pending.e += P.power; ev.push({ t: 'hit', from: { side: 'p', lane: l }, to: { side: 'e', leader: true }, amount: P.power, edge: false, pierce: 0 }); }
+        if (pCan && s.e.leader) { pending.e += P.power; skyHit(s, 'p', P, P.power); ev.push({ t: 'hit', from: { side: 'p', lane: l }, to: { side: 'e', leader: true }, amount: P.power, edge: false, pierce: 0 }); }
       } else if (E && !P) {
-        if (eCan && s.p.leader) { pending.p += E.power; ev.push({ t: 'hit', from: { side: 'e', lane: l }, to: { side: 'p', leader: true }, amount: E.power, edge: false, pierce: 0 }); }
+        if (eCan && s.p.leader) { pending.p += E.power; skyHit(s, 'e', E, E.power); ev.push({ t: 'hit', from: { side: 'e', lane: l }, to: { side: 'p', leader: true }, amount: E.power, edge: false, pierce: 0 }); }
       }
     }
     // 5. end-of-clash traits
@@ -743,6 +826,7 @@
     c.queued = s.queued.slice(); c.ePlan = s.ePlan.slice();
     c.bindable = s.bindable.slice(); c.bound = s.bound.slice(); c.log = [];
     c.stats = Object.assign({}, s.stats); c.stats.played = s.stats.played.slice(); c.stats.ePlayed = s.stats.ePlayed.slice();
+    c.skyLog = null;   // simulations (ai, preview) don't record what the sky did
     return c;
   }
 
@@ -782,11 +866,145 @@
     return ev;
   }
 
+  // ---- What the sky and weather do in a fight, in plain words with the numbers battle.js applies ----
+  // explain(fx, { sky, mode }) -> [{ id, kind, icon, cause, effect, text, who: 'you'|'foe'|'both', power: {el: n},
+  //   cost: {el: n}, draw, moonlit }]. fx is effectsFor(mode, sky, weather) (or a battle state's s.fx).
+  // mode 'any' lists what applies in any fight (wild-only lines say so).
+  function elName(el) { return (SB.ELEMENTS && SB.ELEMENTS[el] && SB.ELEMENTS[el].name) || (el ? String(el).charAt(0).toUpperCase() + String(el).slice(1) : ''); }
+  function elLow(el) { return elName(el).toLowerCase(); }
+  function poss(n) { return /s$/.test(n) ? n + '\u2019' : n + '\u2019s'; }
+  function moonCardNames() {
+    const all = (SB.cards && SB.cards.ALL) || {};
+    const n = Object.keys(all).map(k => all[k]).filter(d => d && d.kind === 'creature' && (d.element === 'moon' || (d.traits || []).indexOf('moonlit') >= 0)).map(d => d.name);
+    return n.length ? n.join(', ') : 'Moonlit cards';
+  }
+  function explain(fx, o) {
+    o = o || {};
+    const sky = o.sky || null, mode = o.mode || 'any', wildish = mode === 'wild' || mode === 'any';
+    const out = [];
+    if (!fx) return out;
+    const G = !!fx.gentle;   // first expedition: power boosts help the player's side only
+    const both = G ? ' (your side only, first expedition)' : ' (both sides)';
+    const add = (l) => { if (G && l.power && Object.keys(l.power).length) l.who = 'you'; l.text = l.cause + ': ' + l.effect; l.power = l.power || {}; l.cost = l.cost || {}; l.draw = l.draw || 0; out.push(l); };
+    // the Moon's Star Sign: one element costs 1 less
+    if (fx.discount) {
+      const c = sky && sky.moon && sky.moon.star ? (SB.CONSTELLATIONS || []).find(x => x.id === sky.moon.star) : null;
+      add({ id: 'moonstar', kind: 'moon', icon: fx.discount, cause: 'Moon among ' + (c ? poss(c.name) : 'the') + ' stars',
+        effect: elLow(fx.discount) + ' creatures cost 1 less Starlight (never under 1)', who: 'both', cost: { [fx.discount]: -1 } });
+    } else if (sky && sky.moon && sky.moon.star === 'ophiuchus') {
+      add({ id: 'moonstar', kind: 'moon', icon: 'con-ophiuchus', cause: 'Moon among Ophiuchus\u2019s stars', effect: 'no element costs less today (it has no element)', who: 'both' });
+    }
+    if (fx.full) {
+      const n = TF('moonlit') * (fx.fullLv >= 2 ? 2 : 1);
+      add({ id: 'full', kind: 'moon', icon: 'moon-full', cause: fx.fullLv >= 2 ? 'Supermoon' : 'Full Moon', effect: 'Moon cards +' + n + ' power (' + moonCardNames() + ')' + (G ? ', yours only in your first expedition' : ''), who: 'both', power: { moon: n }, moonlit: n });
+    }
+    if (fx.newMoon && wildish) {
+      if (G) add({ id: 'new', kind: 'moon', icon: 'moon-new', cause: fx.newLv >= 2 ? 'Super new Moon' : 'New Moon',
+        effect: 'wild creatures come as Darkmoon forms, but in your first expedition they are no stronger', who: 'foe', wildOnly: true, foePower: 0, foeGuard: 0 });
+      else add({ id: 'new', kind: 'moon', icon: 'moon-new', cause: fx.newLv >= 2 ? 'Super new Moon' : 'New Moon',
+        effect: 'wild creatures come as Darkmoon forms, +1 power' + (fx.darkGuard ? ' and +' + fx.darkGuard + ' guard' : '') + (mode === 'any' ? ' (wild fights)' : ''), who: 'foe', wildOnly: true, foePower: 1, foeGuard: fx.darkGuard || 0 });
+    }
+    if (fx.mercury) {
+      add({ id: 'mercury', kind: 'planet', icon: 'mercury', cause: fx.mercuryLv >= 2 ? 'Mercury stands still' : 'Mercury retrograde',
+        effect: (fx.mercuryLv >= 2 ? 'the draws on turns 3 and 5 come' : 'the draw on turn 3 comes') + ' from the bottom of the deck (marked with Mercury\u2019s sign)', who: 'both' });
+    }
+    if (fx.mars) {
+      const T = (SB.cards && SB.cards.TACTIC_FX) || {}, up = fx.marsLv >= 2 ? 2 : 0, sh = fx.strikeBonus || 0;
+      const g = (T.skyfallshard ? T.skyfallshard.marsGuard : 3) + up + sh, hl = (T.meteorlance ? T.meteorlance.marsHeal : 4) + up, ga = (T.flarenova ? T.flarenova.marsGuardAll : 2) + up;
+      add({ id: 'mars', kind: 'planet', icon: 'mars', cause: fx.marsLv >= 2 ? 'Mars stands still' : 'Mars retrograde',
+        effect: 'Strike tactics protect instead of hit: Skyfall Shard +' + g + ' guard, Meteor Lance heals your leader ' + hl + ', Flare Nova +' + ga + ' guard to each of your creatures', who: 'both', mars: { shard: g, lance: hl, nova: ga } });
+    }
+    // sky events: power, cost, Skyfall Shard, opening hand
+    const byEv = {}, evOrder = [];   // one line per event: "air and earth creatures +1 power"
+    Object.keys(fx.power || {}).forEach(el => {
+      const src = (fx.powerSrc && fx.powerSrc[el]) || [{ id: 'events', name: 'Sky events', n: fx.power[el] }];
+      src.forEach(x => { if (!byEv[x.id]) { byEv[x.id] = { name: x.name, els: {} }; evOrder.push(x.id); } byEv[x.id].els[el] = x.n; });
+    });
+    evOrder.forEach(id => {
+      const e = byEv[id], groups = {};
+      Object.keys(e.els).forEach(el => { (groups[e.els[el]] = groups[e.els[el]] || []).push(el); });
+      const eff = Object.keys(groups).map(n => groups[n].map(elLow).join(' and ') + ' creatures +' + n + ' power').join(', ');
+      add({ id: 'ev:' + id, kind: 'event', icon: Object.keys(e.els)[0], cause: e.name, effect: eff + both, who: 'both', power: Object.assign({}, e.els) });
+    });
+    Object.keys(fx.cost || {}).forEach(el => { const n = fx.cost[el]; if (n) add({ id: 'evcost:' + el, kind: 'event', icon: el, cause: 'Sky events', effect: elLow(el) + ' creatures cost ' + Math.abs(n) + (n > 0 ? ' more' : ' less') + ' Starlight', who: 'both', cost: { [el]: n } }); });
+    const evs = (sky && sky.events) || [];
+    if (fx.strikeBonus && !fx.mars) {
+      const e = evs.find(x => x.effects && x.effects.strikeBonus);
+      add({ id: 'strike', kind: 'event', icon: 'starlight', cause: e ? e.name : 'Meteor shower', effect: 'Skyfall Shard deals +' + fx.strikeBonus + ' damage', who: 'both', strike: fx.strikeBonus });
+    }
+    const open = OPENING + (fx.drawBonus || 0) + (fx.calm || 0);
+    if (fx.drawBonus) {
+      const e = evs.find(x => x.effects && x.effects.drawBonusTurn1);
+      add({ id: 'draw', kind: 'event', icon: fx.festival || 'starlight', cause: e ? e.name : 'Festival', effect: 'opening hand +' + fx.drawBonus + ' card (' + open + ' in all' + (mode === 'wild' ? '' : ', both sides') + ')', who: 'both', draw: fx.drawBonus });
+    }
+    // weather (expeditions)
+    if (fx.favour) {
+      add({ id: 'weather', kind: 'weather', icon: fx.favour, cause: weatherName(fx.weatherKind), effect: elLow(fx.favour) + ' creatures +' + WEATHER_POWER + ' power' + (G ? ' (yours only, first expedition)' : ' (yours and your foes\u2019)'), who: 'both', power: { [fx.favour]: WEATHER_POWER } });
+    } else if (fx.calm) {
+      add({ id: 'weather', kind: 'weather', icon: 'air', cause: 'Calm weather (' + weatherName(fx.weatherKind) + ')', effect: 'opening hand +' + fx.calm + ' card (' + open + ' in all' + (mode === 'wild' ? '' : ', both sides') + ')', who: 'both', draw: fx.calm });
+    }
+    // one line per event: a festival's power and opening-hand bonus read as one line
+    const merged = [];
+    out.forEach(l => {
+      const m = l.kind === 'event' && merged.find(x => x.kind === 'event' && x.cause === l.cause);
+      if (!m) { merged.push(l); return; }
+      m.effect += '; ' + l.effect; m.text = m.cause + ': ' + m.effect;
+      Object.keys(l.power).forEach(k => { m.power[k] = (m.power[k] || 0) + l.power[k]; });
+      Object.keys(l.cost).forEach(k => { m.cost[k] = (m.cost[k] || 0) + l.cost[k]; });
+      m.draw += l.draw; if (l.strike) m.strike = l.strike;
+    });
+    return merged;
+  }
+  // A card's sky changes this fight: { power, cost, reasons: [text] } (power for a creature on that side).
+  function cardSky(s, cardId, side) {
+    const d = def(cardId);
+    const out = { power: 0, cost: 0, reasons: [], by: [] };
+    if (!d || d.kind !== 'creature' || !s || !s.fx) return out;
+    powerParts(s.fx, s.mode, side || 'p', d.element, d.traits.indexOf('moonlit') >= 0).forEach(x => { out.power += x.n; out.by.push(x); out.reasons.push(x.name + ': +' + x.n + ' power'); });
+    const cp = costParts(s.fx, d.element, s.sky);
+    const raw = d.cost + cp.reduce((a, x) => a + x.n, 0);
+    out.cost = Math.max(1, raw) - d.cost;
+    cp.forEach(x => { out.reasons.push(x.name + ': costs ' + Math.abs(x.n) + (x.n < 0 ? ' less' : ' more') + (x.n < 0 && raw < 1 ? ' (already at the 1 minimum)' : '')); });
+    return out;
+  }
+  function skySummary(s) {
+    const L = s.skyLog;
+    if (!L) return null;
+    const names = L.names || {};
+    const list = side => Object.keys(L[side].by).map(k => ({ key: k, name: names[k] || k, dmg: L[side].by[k] })).sort((a, b) => b.dmg - a.dmg);
+    let cardsBy = null;
+    if (L.cards) cardsBy = [s.fx.drawBonus ? 'festival' : null, s.fx.calm ? 'calm weather' : null].filter(Boolean).join(' and ');
+    return { you: L.p.dmg, foe: L.e.dmg, youBy: list('p'), foeBy: list('e'), saved: L.saved, cards: L.cards, cardsBy: cardsBy };
+  }
+  // Plain result lines for a fight's sky summary: [you, foe] (either may be '').
+  function skyResult(sum, mode, fx) {
+    if (!sum) return ['', ''];
+    const by = l => l.length ? ' (' + l.map(x => x.name + ' ' + x.dmg).join(', ') + ')' : '';
+    const bits = [];
+    if (sum.you) bits.push('+' + sum.you + ' damage' + by(sum.youBy));
+    if (sum.saved > 0) bits.push(sum.saved + ' Starlight saved (Moon\u2019s stars)');
+    if (sum.saved < 0) bits.push(-sum.saved + ' Starlight more');
+    if (sum.cards) bits.push(sum.cards + ' extra card' + (sum.cards > 1 ? 's' : '') + ' (' + sum.cardsBy + ')');
+    let hint = '';
+    if (!bits.length && fx) {   // say which cards the day favours, so the next fight can use it
+      const up = {};
+      if (fx.favour) up[fx.favour] = (up[fx.favour] || 0) + WEATHER_POWER;
+      Object.keys(fx.power || {}).forEach(el => { up[el] = (up[el] || 0) + fx.power[el]; });
+      const t = Object.keys(up).map(el => elLow(el) + ' +' + up[el] + ' power');
+      if (fx.discount) t.push(elLow(fx.discount) + ' 1 less Starlight');
+      if (t.length) hint = ': today ' + t.join(', ');
+    }
+    const you = bits.length ? 'Sky helped you: ' + bits.join(', ') : 'No sky-boosted card of yours played this fight' + hint;
+    const foe = sum.foe ? 'It helped ' + (mode === 'wild' ? 'the wild ones' : 'your foe') + ' too: +' + sum.foe + ' damage' + by(sum.foeBy) : '';
+    return [you, foe];
+  }
+
   function summary(s) {
     return {
       result: s.over, turns: s.turn, hpLeft: s.p.hp, foeHpLeft: s.e.leader ? s.e.hp : null,
       damageDealt: s.stats.dealt, damageTaken: s.stats.taken, cardsPlayed: s.stats.played.slice(), bound: s.bound.slice(),
-      shattered: s.stats.wildShattered, dawn: !!s.dawn, secondWinds: s.stats.secondWinds, mode: s.mode
+      shattered: s.stats.wildShattered, dawn: !!s.dawn, secondWinds: s.stats.secondWinds, mode: s.mode,
+      sky: skySummary(s)
     };
   }
 
@@ -796,6 +1014,8 @@
     autoPlay: autoPlay, summary: summary, secondWind: secondWind, clone: clone,
     costOf: costOf, bindLine: bindLine, tacticTarget: tacticTarget, reduction: reduction, strikeDmg: strikeDmg,
     FINISHERS: FINISHERS, HAND_MAX: HAND_MAX, METER_MAX: METER_MAX, WEATHER_FAVOURS: WEATHER_FAVOURS,
+    effectsFor: effectsFor, explain: explain, cardSky: cardSky, powerParts: powerParts, costParts: costParts, skyResult: skyResult,
+    WEATHER_POWER: WEATHER_POWER, CALM_DRAW: CALM_DRAW, OPENING: OPENING,
     _rnd: rnd, _makeUnit: makeUnit, _refreshPower: refreshPower
   };
 })(globalThis.SB = globalThis.SB || {});

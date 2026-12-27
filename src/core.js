@@ -2,7 +2,7 @@
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.1.0';
+  SB.VERSION = '0.2.0';
 
   // ---- Event bus ----
   const handlers = {};
@@ -111,14 +111,18 @@
   };
   SB.LINEAGE_BY_ELEMENT = { fire: 'aries', earth: 'taurus', air: 'gemini', water: 'cancer' };
 
+  // The cast: four heroines, no more. Vivi leads from the start and reads the sky on Home; Mizore unlocks as a
+  // leader after unlockRuns finished expeditions and is the radio voice, tutorial guide and Observatory host;
+  // Nyx is the rival, Tomoe the boss. Every list of heroines in the game comes from SB.HERO_ORDER.
   SB.HEROINES = {
-    vivi: { id: 'vivi', name: 'Vivi Arclight', age: 25, role: 'Astrologer-showwoman', element: 'fire', move: 'Grand Reading', playable: true },
-    mizore: { id: 'mizore', name: 'Mizore Kanda', age: 26, role: 'Night radio DJ', element: 'water', move: 'Midnight Broadcast', playable: true },
+    vivi: { id: 'vivi', name: 'Vivi Arclight', age: 25, role: 'Astrologer-showwoman', element: 'fire', move: 'Grand Reading', playable: true, unlockRuns: 0 },
+    mizore: { id: 'mizore', name: 'Mizore Kanda', age: 26, role: 'Night radio DJ', element: 'water', move: 'Midnight Broadcast', playable: true, unlockRuns: 3 },
     nyx: { id: 'nyx', name: 'Nyx Calder', age: 30, role: 'Eclipse hunter', element: 'air', move: 'Umbra Cut', playable: false },
-    tomoe: { id: 'tomoe', name: 'Tomoe Saeki', age: 34, role: 'Ranked champion', element: 'earth', move: 'Last Light', playable: false },
-    aoi: { id: 'aoi', name: 'Dr. Aoi Fujisaki', age: 33, role: 'Observatory director', element: null, move: null, playable: false },
-    hana: { id: 'hana', name: 'Hana Kirishima', age: 29, role: 'Merge forge keeper', element: null, move: null, playable: false }
+    tomoe: { id: 'tomoe', name: 'Tomoe Saeki', age: 34, role: 'Ranked champion', element: 'earth', move: 'Last Light', playable: false }
   };
+  SB.HERO_ORDER = ['vivi', 'mizore', 'nyx', 'tomoe'];
+  // Playable leaders in order, with the finished-expedition count that unlocks each (0 = from the start).
+  SB.LEADER_IDS = SB.HERO_ORDER.filter(id => SB.HEROINES[id].playable);
 
   // Shared animation timing in ms at 1x (halved at 2x). Contract section 6.
   SB.TIMING = { flip: 250, slam: 400, hit: 300, between: 120, shatter: 350, bind: 700, cutIn: 900, clashMax: 2500, banner: 1600 };
@@ -127,40 +131,112 @@
 
   // Palette tokens (art direction). CSS variables of the same names are set on :root by styles.css.
   SB.COLORS = {
-    navy: '#0B0F2E', violet: '#3B1D7A', gold: '#FFC93C', goldHi: '#FFF0A8', magenta: '#FF2FB3', cyan: '#22E6FF',
-    ember: '#FF4A2E', moss: '#3FD46B', skywhite: '#EAF6FF', tide: '#2F8CFF', ink: '#FFFFFF', inkDim: '#C9C3FF', danger: '#FF3B5C'
+    // v0.2.0 visual pass: deeper night, hotter accents (keep in step with :root in styles.css)
+    navy: '#080A2C', violet: '#3A13A0', gold: '#FFD23F', goldHi: '#FFF3B0', magenta: '#FF2E9A', cyan: '#19EFFF',
+    ember: '#FF3D2E', moss: '#2FE07A', skywhite: '#EEF8FF', tide: '#2F7BFF', ink: '#FFFFFF', inkDim: '#D2CCFF', danger: '#FF3B5C'
   };
 
-  // ---- Text fitting: shrink a label's font until it fits its box (at most 2 lines, never below min px) ----
-  // fitText(el, {max: 18, min: 12, lines: 2}). Call after document.fonts.ready; SB.fitAll() refits every [data-fit].
+  // ---- Text fitting: shrink a label's font until it fits its box (at most N lines, never below min px) ----
+  // fitText(el, {max: 18, min: 12, lines: 2}). SB.fitAll() refits every [data-fit]; SB.fitWatch(root) keeps every
+  // [data-fit] under root fitted by itself: when its text changes, when its width changes (layout, resize, zoom,
+  // a hidden panel shown) and when web fonts finish loading (Dela Gothic One is much wider than the fallback).
+  // "Fits" is measured on the laid-out text itself (Range rects, so sub-pixel widths count, at any stage scale),
+  // against the element's own box and its height limit. When nothing fits even at min size, the label first tries
+  // its short text, then is allowed to wrap onto up to 2 more lines (its max-height is lifted), so it never ends cut.
+  function lineH(el) { const c = getComputedStyle(el); const lh = parseFloat(c.lineHeight); return isNaN(lh) ? parseFloat(c.fontSize) * 1.2 : lh; }
+  function fitsNow(el, lines) {
+    if (!el.clientWidth) return false;
+    const r = el.getBoundingClientRect(), k = el.offsetWidth ? r.width / el.offsetWidth : 1;
+    const left = r.left + el.clientLeft * k, right = left + el.clientWidth * k;
+    const rg = document.createRange(); rg.selectNodeContents(el);
+    const rs = rg.getClientRects();
+    const lh = lineH(el) * k, rows = [];
+    for (let i = 0; i < rs.length; i++) {
+      const x = rs[i]; if (x.width < 0.5) continue;
+      if (x.left < left - 0.25 || x.right > right + 0.25) return false;
+      const mid = (x.top + x.bottom) / 2;               // one row per line box (fragments of a line share it)
+      if (!rows.some(y => Math.abs(y - mid) < lh * 0.5)) rows.push(mid);
+    }
+    if (rows.length > lines) return false;                               // more lines than allowed
+    if (el.scrollHeight > el.clientHeight + 0.5) return false;          // cut by its own height or max-height
+    return el.scrollWidth <= el.clientWidth + 0.5;
+  }
   SB.fitText = function (el, o) {
     if (!el || typeof getComputedStyle === 'undefined') return;
     o = o || {};
+    // text set by other code since the last fit replaces any stored full text
+    if (el.dataset.full && el._fitText !== undefined && el.textContent !== el._fitText) delete el.dataset.full;
+    if (el.dataset.full) el.textContent = el.dataset.full;
+    el.style.fontSize = ''; el.style.maxHeight = ''; el.style.whiteSpace = '';
     const max = o.max || parseFloat(el.dataset.fitMax) || parseFloat(getComputedStyle(el).fontSize) || 16;
-    const min = o.min || parseFloat(el.dataset.fitMin) || 12;
+    const min = Math.min(max, o.min || parseFloat(el.dataset.fitMin) || 12);
     const lines = o.lines || parseInt(el.dataset.fitLines || '2', 10);
     const shortText = el.dataset.short;
-    el.style.whiteSpace = lines === 1 ? 'nowrap' : 'normal';
-    const fits = () => {
-      const lh = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(el.style.fontSize) * 1.15;
-      return el.scrollWidth <= el.clientWidth + 0.5 && el.scrollHeight <= Math.max(el.clientHeight, lh * lines) + 1;
+    const done = (ok) => { el._fitText = el.textContent; el._fitW = el.clientWidth; el.classList.toggle('fit-grown', ok === 'grown'); return ok; };
+    const tryRange = (n) => {
+      el.style.whiteSpace = n === 1 ? 'nowrap' : 'normal';
+      for (let size = max; size >= min; size -= 0.5) { el.style.fontSize = size + 'px'; if (fitsNow(el, n)) return true; }
+      return false;
     };
-    if (el.dataset.full) el.textContent = el.dataset.full;
-    for (let size = max; size >= min; size -= 0.5) {
-      el.style.fontSize = size + 'px';
-      if (fits()) return true;
-    }
+    if (tryRange(lines)) return done(true);
     if (shortText) {
       if (!el.dataset.full) el.dataset.full = el.textContent;
       el.textContent = shortText;
-      for (let size = max; size >= min; size -= 0.5) { el.style.fontSize = size + 'px'; if (fits()) return true; }
+      if (tryRange(lines)) return done(true);
+      el.textContent = el.dataset.full; delete el.dataset.full;
     }
-    el.style.fontSize = min + 'px';
-    return false;
+    // last resort: wrap onto more lines instead of being cut (the box grows where its layout lets it)
+    el.style.maxHeight = 'none';
+    for (let extra = 1; extra <= 2; extra++) if (tryRange(lines + extra)) return done('grown');
+    el.style.whiteSpace = 'normal'; el.style.fontSize = min + 'px';
+    return done(false);
   };
   SB.fitAll = function (root) {
     if (typeof document === 'undefined') return;
     (root || document).querySelectorAll('[data-fit]').forEach(el => SB.fitText(el));
+  };
+  SB.fitWatch = function (root) {
+    if (typeof document === 'undefined' || !root || root._fitWatch) return;
+    root._fitWatch = true;
+    // flushed in a microtask, not on the next animation frame: frames can be slow (busy sky canvas, slow phone), and
+    // a label must be fitted before the browser paints it, not one or more frames later
+    const todo = new Set(); let raf = 0, mo = null;
+    const flush = () => {
+      raf = 0;
+      todo.forEach(el => { if (el.isConnected) SB.fitText(el); });
+      todo.clear();
+      if (mo) mo.takeRecords(); // our own text swaps are not changes to react to
+    };
+    const queue = (el) => { todo.add(el); if (!raf) { raf = 1; Promise.resolve().then(flush); } };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(entries => {
+      for (const e of entries) { const el = e.target; if (el.clientWidth && Math.abs(el.clientWidth - (el._fitW || 0)) > 0.5) queue(el); }
+    }) : null;
+    const watch = (el) => { if (ro && !el._fitRO) { el._fitRO = true; ro.observe(el); } };
+    const scan = (n) => {
+      if (n.nodeType !== 1) { const p = n.parentElement && n.parentElement.closest('[data-fit]'); if (p) queue(p); return; }
+      if (n.hasAttribute('data-fit')) { watch(n); queue(n); }
+      else { const p = n.closest('[data-fit]'); if (p) queue(p); }
+      n.querySelectorAll && n.querySelectorAll('[data-fit]').forEach(el => { watch(el); queue(el); });
+    };
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(recs => {
+        for (const r of recs) {
+          if (r.type === 'characterData') { scan(r.target); continue; }
+          const t = r.target.nodeType === 1 && r.target.closest('[data-fit]');
+          if (t) { if (t.textContent !== t._fitText) queue(t); continue; }
+          r.addedNodes.forEach(scan);
+        }
+      });
+      mo.observe(root, { childList: true, characterData: true, subtree: true });
+    }
+    root.querySelectorAll('[data-fit]').forEach(el => { watch(el); queue(el); });
+    const all = () => root.querySelectorAll('[data-fit]').forEach(queue);
+    if (document.fonts) {
+      if (document.fonts.ready) document.fonts.ready.then(all);
+      if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', all);
+    }
+    if (typeof window !== 'undefined') { window.addEventListener('resize', all); window.addEventListener('orientationchange', all); }
+    if (typeof window !== 'undefined' && window.visualViewport) window.visualViewport.addEventListener('resize', all);
   };
 })(globalThis.SB = globalThis.SB || {});
 if (typeof module !== 'undefined') module.exports = globalThis.SB;

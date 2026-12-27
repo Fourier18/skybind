@@ -1,6 +1,8 @@
 /* Skybind art (agent D): creatures, heroines, card frames, icons, logo, card back.
-   Everything is drawn in code as layered SVG with hard cel shading and thick dark outlines.
-   API (contract section 8): SB.art.card, updateCard, creatureSVG, portrait, cardBack, icon, logo.
+   Creatures, frames and icons are drawn in code as layered SVG with hard cel shading and thick dark outlines.
+   Heroines (v0.2.0) are illustrated images (src/assets/heroines/, embedded by tools/build.js as SB.HERO_IMG),
+   cropped through the HERO_CROP table; see the heroines section.
+   API (contract section 8): SB.art.card, updateCard, creatureSVG, portrait(id, mood, crop), cardBack, icon, logo.
    Ids inside SVG strings use a '§' placeholder replaced by a unique prefix on every call, so many copies can sit inline. */
 (function (SB) {
   'use strict';
@@ -40,7 +42,7 @@
     s += '<path d="' + d + '" fill="none" stroke="' + (p.s || p.b) + '" stroke-width="' + w + '" stroke-linecap="' + cap + '" stroke-linejoin="round"/>';
     s += '<path d="' + d + '" fill="none" stroke="' + p.b + '" stroke-width="' + (w * 0.62) + '" stroke-linecap="' + cap + '" stroke-linejoin="round" transform="translate(-0.6 -0.8)"/>';
     if (p.h) s += '<path d="' + d + '" fill="none" stroke="' + p.h + '" stroke-width="' + Math.max(0.8, w * 0.2) + '" stroke-linecap="round" transform="translate(-1 -1.3)" opacity="0.95"' + (o.dash ? ' stroke-dasharray="' + o.dash + '"' : '') + '/>';
-    if (o.ridge) s += '<path d="' + d + '" fill="none" stroke="' + o.ridge + '" stroke-width="' + (w * 0.9) + '" stroke-dasharray="1.2 2.6" opacity="0.7"/>';
+    if (o.ridge) s += '<path d="' + d + '" fill="none" stroke="' + o.ridge + '" stroke-width="' + (w * 0.9) + '" stroke-dasharray="1.2 2.6" opacity="0.45"/>';
     return s;
   }
   // bumpy / spiky closed blob around an ellipse
@@ -112,28 +114,6 @@
   const shadowE = (cx, cy, rx) => '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + f1(rx * 0.18) + '" fill="#0B0F2E" opacity="0.55"/>';
   const ln = (d, col, w, extra) => '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"' + (extra || '') + '/>';
 
-  // creature eye: fierce anime eye with lid, iris, pupil, two highlights; side -1 = left eye
-  function ceye(cx, cy, k, side, iris, o) {
-    o = o || {};
-    const id = '§e' + (pn++);
-    const sc = 'M-1,-0.15 C-0.5,-0.8 0.6,-0.98 1.12,-0.58 C1.02,0.3 0.45,0.85 -0.2,0.8 C-0.72,0.72 -1.02,0.35 -1,-0.15Z';
-    let s = '<g transform="translate(' + cx + ' ' + cy + ') scale(' + f1(k * side) + ' ' + k + ')">';
-    s += '<defs><clipPath id="' + id + '"><path d="' + sc + '"/></clipPath></defs>';
-    s += '<path d="' + sc + '" fill="' + (o.sclera || '#FFFFFF') + '"/>';
-    s += '<g clip-path="url(#' + id + ')">';
-    s += '<ellipse cx="0.12" cy="0.12" rx="0.58" ry="0.74" fill="' + iris.b + '"/>';
-    s += '<ellipse cx="0.12" cy="-0.22" rx="0.56" ry="0.42" fill="' + iris.s + '"/>';
-    s += '<ellipse cx="0.14" cy="0.52" rx="0.38" ry="0.2" fill="' + iris.h + '"/>';
-    s += o.slit ? '<ellipse cx="0.14" cy="0.12" rx="0.11" ry="0.46" fill="' + OUT + '"/>' : '<ellipse cx="0.14" cy="0.14" rx="0.22" ry="0.36" fill="' + OUT + '"/>';
-    s += '<path d="M-1.2,-0.62 C-0.5,-1.2 0.6,-1.3 1.3,-0.8 L1.3,-0.35 C0.6,-0.7 -0.4,-0.62 -1.2,-0.1Z" fill="' + (o.lidShade || '#6B5BD6') + '" opacity="0.35"/>';
-    s += '<circle cx="-0.18" cy="-0.22" r="0.21" fill="#FFFFFF"/><circle cx="0.38" cy="0.44" r="0.1" fill="#FFFFFF"/>';
-    s += '</g>';
-    s += '<path d="' + sc + '" fill="none" stroke="' + OUT + '" stroke-width="0.16"/>';
-    s += '<path d="M-1.08,-0.12 C-0.5,-0.86 0.62,-1.04 1.32,-0.66 L1.5,-0.98 L1.02,-0.38Z" fill="' + OUT + '" stroke="' + OUT + '" stroke-width="0.14" stroke-linejoin="round"/>';
-    if (!o.noBrow) s += '<path d="M-1.25,-0.75 L1.15,-1.62 L1.05,-1.25 L-1.1,-0.52Z" fill="' + (o.brow || OUT) + '" stroke="' + OUT + '" stroke-width="0.1"/>';
-    if (o.glow) s += '<path d="' + sc + '" fill="' + o.glow + '" opacity="0.25"/>';
-    return s + '</g>';
-  }
 
   // ---------- palettes ----------
   const P = {
@@ -173,280 +153,279 @@
     blue: { b: '#2F8CFF', s: '#1A1A78', h: '#AEEBFF' }
   };
 
-  // ---------- creature rigs ----------
+  // ---------- creature rigs (v0.2.0: sleek anime monster designs, dynamic 3/4 poses facing right) ----------
+  // Fierce anime eye: angled almond, tall iris, slit pupil, heavy upper lid that flicks past the outer corner.
+  // side 1 = outer corner to the viewer's right.
+  function feye(cx, cy, k, side, iris, o) {
+    o = o || {};
+    const id = '§f' + (pn++);
+    const sc = 'M-1,0.15 C-0.55,-0.5 0.45,-0.74 1.3,-0.52 C0.95,0.28 0.3,0.56 -0.35,0.5 C-0.75,0.45 -0.98,0.32 -1,0.15Z';
+    let s = '<g transform="translate(' + cx + ' ' + cy + ') scale(' + f1(k * side) + ' ' + k + ')">';
+    s += '<defs><clipPath id="' + id + '"><path d="' + sc + '"/></clipPath></defs>';
+    s += '<path d="' + sc + '" fill="' + (o.sclera || '#FFFFFF') + '"/>';
+    s += '<g clip-path="url(#' + id + ')">';
+    s += '<ellipse cx="0.18" cy="0.02" rx="0.52" ry="0.7" fill="' + iris.b + '"/>';
+    if (o.glow) s += '<ellipse cx="0.18" cy="0.02" rx="0.62" ry="0.8" fill="none" stroke="' + o.glow + '" stroke-width="0.16"/>';
+    s += '<ellipse cx="0.18" cy="-0.34" rx="0.56" ry="0.36" fill="' + iris.s + '"/>';
+    s += '<ellipse cx="0.2" cy="0.42" rx="0.34" ry="0.18" fill="' + iris.h + '"/>';
+    s += '<ellipse cx="0.2" cy="0.02" rx="' + (o.round ? 0.22 : 0.11) + '" ry="0.44" fill="' + OUT + '"/>';
+    s += '<circle cx="-0.02" cy="-0.2" r="0.18" fill="#FFFFFF"/><circle cx="0.4" cy="0.26" r="0.08" fill="#FFFFFF"/>';
+    s += '</g>';
+    s += '<path d="M-1.18,0.12 C-0.62,-0.7 0.5,-0.94 1.6,-0.66 L1.28,-0.32 C0.5,-0.62 -0.5,-0.46 -1.18,0.12Z" fill="' + OUT + '"/>';
+    s += '<path d="M0.95,0.3 L1.3,-0.08" stroke="' + OUT + '" stroke-width="0.16" stroke-linecap="round"/>';
+    if (!o.noBrow) s += '<path d="M-1.32,-0.6 L1.12,-1.42 L1.02,-1.06 L-1.16,-0.36Z" fill="' + (o.brow || OUT) + '"/>';
+    return s + '</g>';
+  }
+  // soft energy trail under a stroke
+  const glow = (d, col, w, op) => '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" opacity="' + (op || 0.35) + '"/>';
+  const energy = (d, col, w) => glow(d, col, w * 3.2, 0.28) + ln(d, OUT, w + 1.8) + ln(d, col, w) + ln(d, '#FFFFFF', Math.max(0.5, w * 0.3));
+  // a tier crest: gold diamond with a gem
+  function crest(cx, cy, s, gem) {
+    return part('M' + cx + ',' + f1(cy - 5 * s) + ' L' + f1(cx + 3.2 * s) + ',' + cy + ' L' + cx + ',' + f1(cy + 5 * s) + ' L' + f1(cx - 3.2 * s) + ',' + cy + 'Z', P.goldC, { w: 1.4 }) +
+      part('M' + cx + ',' + f1(cy - 2.4 * s) + ' L' + f1(cx + 1.5 * s) + ',' + cy + ' L' + cx + ',' + f1(cy + 2.4 * s) + ' L' + f1(cx - 1.5 * s) + ',' + cy + 'Z', gem || P.cyan, { w: 0.9, sx: -0.6, sy: -0.8 });
+  }
+  const sc = (t, cx, cy, k) => '<g transform="translate(' + cx + ' ' + cy + ') scale(' + k + ') translate(' + (-cx) + ' ' + (-cy) + ')">' + t + '</g>';
+
+  // tapered limb / body along points with widths (Catmull-Rom smoothed sides, rounded ends)
+  function limb(pts, ws) {
+    const n = pts.length, Ls = [], Rs = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      const w = ws[i] / 2;
+      Ls.push([pts[i][0] - dy * w, pts[i][1] + dx * w]); Rs.push([pts[i][0] + dy * w, pts[i][1] - dx * w]);
+    }
+    const P2 = q => f1(q[0]) + ',' + f1(q[1]);
+    const smooth = arr => {
+      let d = '';
+      for (let i = 1; i < arr.length; i++) {
+        const p0 = arr[Math.max(0, i - 2)], p1 = arr[i - 1], p2 = arr[i], p3 = arr[Math.min(arr.length - 1, i + 1)];
+        d += ' C' + P2([p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]) + ' ' + P2([p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]) + ' ' + P2(p2);
+      }
+      return d;
+    };
+    const ext = (p, q, w) => { const dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * w * 0.75, p[1] + dy / l * w * 0.75]; };
+    return 'M' + P2(Ls[0]) + smooth(Ls) + ' Q' + P2(ext(pts[n - 1], pts[n - 2], ws[n - 1])) + ' ' + P2(Rs[n - 1]) + smooth(Rs.slice().reverse()) + ' Q' + P2(ext(pts[0], pts[1], ws[0])) + ' ' + P2(Ls[0]) + 'Z';
+  }
+  const hoof = (x, y, w, col) => part('M' + f1(x - w / 2) + ',' + f1(y - 2.6) + ' L' + f1(x + w / 2 + 0.6) + ',' + f1(y - 2.6) + ' L' + f1(x + w / 2 + 1.4) + ',' + f1(y + 0.8) + ' L' + f1(x - w / 2 - 0.6) + ',' + f1(y + 0.8) + 'Z', col || P.hoof, { w: 1.8, sx: -0.6, sy: -0.8 });
+
+  // ARIES: fire ram. t1 prancing kid, t2 charging blaze ram (gold plate), t3 winged nova ram knight.
   function ramRig(t, pal) {
     pal = pal || {};
-    const W = pal.body || P.fire, F = pal.face || P.cream, H = pal.horn || P.gold, IR = pal.iris || IRIS.gold, FL = pal.flame || P.flameIn;
-    let s = '';
-    if (t === 1) {
-      s += shadowE(50, 90, 22);
-      s += sparkle(18, 30, 4) + sparkle(82, 26, 3) + sparkle(84, 64, 2.4, '#22E6FF');
-      s += part(flame(72, 70, 12, 18, 3, 6), W, { w: 2 });
-      s += tube('M39,76 L39,86', 7, F) + tube('M61,76 L61,86', 7, F);
-      s += tube('M45,78 L45,88', 7.5, F) + tube('M55,78 L55,88', 7.5, F);
-      s += tube('M45,87 L45,88.5', 8, P.hoof, { cap: 'butt' }) + tube('M55,87 L55,88.5', 8, P.hoof, { cap: 'butt' });
-      s += part(blob(50, 66, 22, 15, 11, 3.6, 0.3), W, { w: 2.6 });
-      s += part(flame(50, 44, 15, 17, 3, -2), W, { inner: '<path d="' + flame(50, 44, 8, 10, 2, -1) + '" fill="' + FL.b + '"/>' });
-      s += part(lock(37, 50, 27, 55, 7, 2), W) + part(mir(lock(37, 50, 27, 55, 7, 2)), W);
-      s += part('M38,51 C38,39 62,39 62,51 C62,63 57,72 50,72 C43,72 38,63 38,51Z', F, { sx: -2, sy: -2.4 });
-      s += part(blob(50, 43, 12, 5, 7, 2.4, 0.2), W, { w: 2 });
-      s += tube('M41,45 C32,36 21,42 23,50 C25,57 34,57 33,51 C32,47 28,48 28,51', 5.5, H, { ridge: GOLDSH });
-      s += tube(mir('M41,45 C32,36 21,42 23,50 C25,57 34,57 33,51 C32,47 28,48 28,51'), 5.5, H, { ridge: GOLDSH });
-      s += ceye(44.2, 56, 4.6, -1, IR) + ceye(55.8, 56, 4.6, 1, IR);
-      s += '<path d="M40,62 L43,63 L40,64.5Z M60,62 L57,63 L60,64.5Z" fill="#FF2FB3"/>';
-      s += '<ellipse cx="47.6" cy="65" rx="1" ry="0.8" fill="' + OUT + '"/><ellipse cx="52.4" cy="65" rx="1" ry="0.8" fill="' + OUT + '"/>';
-      s += ln('M45.5,68 Q50,70.5 54.5,67.2', OUT, 1.3) + '<path d="M52.4,68.6 L53.6,68.2 L53.2,70.4Z" fill="#FFF" stroke="' + OUT + '" stroke-width="0.5"/>';
-    } else if (t === 2) {
-      s += shadowE(50, 92, 26);
-      s += sparkle(14, 20, 4.5) + sparkle(88, 34, 3.2, '#22E6FF') + sparkle(86, 80, 2.6);
-      s += part(starPts(50, 40, 30, 18, 9, -Math.PI / 2), { b: W.b, s: W.s, h: FL.h }, { w: 2, inner: '<path d="' + starPts(50, 40, 22, 14, 9, -Math.PI / 2 + 0.3) + '" fill="' + FL.b + '" opacity="0.9"/>' });
-      s += part(flame(80, 66, 14, 26, 3, 10), W, { w: 2 });
-      s += tube('M37,70 L34,90', 6, W) + tube('M63,70 L66,90', 6, W);
-      s += tube('M44,72 L42.5,92', 6.5, F) + tube('M56,72 L57.5,92', 6.5, F);
-      s += tube('M42.4,89.5 L42.2,92', 8, H, { cap: 'butt' }) + tube('M57.6,89.5 L57.8,92', 8, H, { cap: 'butt' });
-      s += tube('M34,88 L33.8,90.5', 7, P.hoof, { cap: 'butt' }) + tube('M66,88 L66.2,90.5', 7, P.hoof, { cap: 'butt' });
-      s += part(blob(50, 64, 26, 13, 13, 3.2, 0.1), W, { w: 2.6 });
-      s += part(blob(50, 58, 11, 8, 8, 2.4, 0.4), F, { w: 2 });
-      s += part(lock(39, 37, 26, 42, 8, 3), W) + part(mir(lock(39, 37, 26, 42, 8, 3)), W);
-      s += part('M40,36 C40,24 60,24 60,36 C60,49 55,58 50,58 C45,58 40,49 40,36Z', F, { sx: -2, sy: -2.4 });
-      s += part(flame(50, 30, 20, 22, 4, 3), W, { inner: '<path d="' + flame(50, 30, 11, 13, 3, 2) + '" fill="' + FL.b + '"/>' });
-      s += part(blob(50, 28.5, 11, 4.5, 8, 2.2, 0.1), W, { w: 2 });
-      s += tube('M42,30 C29,17 10,24 12,39 C14,52 30,53 30,43 C30,35 21,35 22,41', 6.5, H, { ridge: GOLDSH });
-      s += tube(mir('M42,30 C29,17 10,24 12,39 C14,52 30,53 30,43 C30,35 21,35 22,41'), 6.5, H, { ridge: GOLDSH });
-      s += part('M50,27 L53,31 L50,35 L47,31Z', P.cyan, { w: 1.4 });
-      s += ceye(45, 41, 4.3, -1, IR) + ceye(55, 41, 4.3, 1, IR);
-      s += '<path d="M41,46 L45,47.2 L41,48.6Z M59,46 L55,47.2 L59,48.6Z" fill="#FF2FB3"/>';
-      s += '<ellipse cx="47.8" cy="51.5" rx="0.9" ry="0.7" fill="' + OUT + '"/><ellipse cx="52.2" cy="51.5" rx="0.9" ry="0.7" fill="' + OUT + '"/>';
-      s += ln('M46,54.2 Q50,56.6 54,53.6', OUT, 1.2) + '<path d="M46.8,54.6 L47.8,54.9 L47.4,56.8Z M52.2,54.9 L53.2,54.4 L52.8,56.6Z" fill="#FFF" stroke="' + OUT + '" stroke-width="0.45"/>';
-    } else {
-      s += shadowE(50, 94, 28);
-      s += sparkle(10, 60, 3.4, '#22E6FF') + sparkle(90, 58, 3.4) + sparkle(50, 6, 3.2);
-      const wing = 'M42,54 C30,40 16,34 3,16 C11,20 17,20 21,18 C19,25 21,29 25,30 C22,35 25,39 31,39 C29,43 33,47 39,47Z';
-      s += part(wing, P.fireD, { w: 2.2, inner: '<path d="M40,52 C30,42 20,36 10,24" stroke="#FFC93C" stroke-width="1.2" fill="none"/>' });
-      s += part(mir(wing), P.fireD, { w: 2.2, inner: '<path d="M60,52 C70,42 80,36 90,24" stroke="#FFC93C" stroke-width="1.2" fill="none"/>' });
-      s += part(flame(50, 32, 22, 26, 5, 0), P.fireD, { inner: '<path d="' + flame(50, 32, 12, 16, 3, 0) + '" fill="' + FL.b + '"/>' });
-      s += part(flame(82, 74, 12, 22, 3, 8), W, { w: 2 });
-      s += tube('M39,72 L34,92', 4.6, W) + tube('M61,72 L66,92', 4.6, W);
-      s += tube('M44,74 L41.5,94', 5, W) + tube('M56,74 L58.5,94', 5, W);
-      s += tube('M42.8,82 L42,88', 6.2, H, { cap: 'butt' }) + tube('M57.2,82 L58,88', 6.2, H, { cap: 'butt' });
-      s += tube('M41.5,92 L41.3,94.5', 6.4, P.hoof, { cap: 'butt' }) + tube('M58.5,92 L58.7,94.5', 6.4, P.hoof, { cap: 'butt' });
-      s += part('M33,66 C32,54 41,47 50,47 C59,47 68,54 67,66 C66,75 58,80 50,80 C42,80 34,75 33,66Z', W, { w: 2.6 });
-      s += part('M39,56 L50,50 L61,56 L59,69 L50,76 L41,69Z', P.goldC, { w: 2, inner: '<path d="M50,50 L50,76" stroke="' + GOLDSH + '" stroke-width="1"/>' });
-      s += part('M50,57 L54,62 L50,67 L46,62Z', P.cyan, { w: 1.4 });
-      s += '<g transform="translate(50 40) scale(1.32) translate(-50 -40)">';
-      s += part('M42,30 L50,21 L58,30 L58,40 C57,47 54,51 50,51 C46,51 43,47 42,40Z', F, { sx: -1.8, sy: -2.2 });
-      s += part('M40,31 L50,17 L60,31 L56,34 L50,28 L44,34Z', P.goldC, { w: 2 });
-      const horn = 'M43,27 C37,16 28,11 15,12 C25,16 31,22 34,32 C37,32 40,31 43,27Z';
-      s += part(horn, P.goldC, { w: 2.2, inner: ln('M41,27 C36,19 28,14 18,13', GOLDSH, 1) });
-      s += part(mir(horn), P.goldC, { w: 2.2, inner: ln('M59,27 C64,19 72,14 82,13', GOLDSH, 1) });
-      s += part('M50,19 L52.2,23 L50,26.5 L47.8,23Z', P.mag, { w: 1.1 });
-      s += ceye(45.6, 37.5, 3.9, -1, IRIS.cyan, { slit: true, glow: '#22E6FF' }) + ceye(54.4, 37.5, 3.9, 1, IRIS.cyan, { slit: true, glow: '#22E6FF' });
-      s += '<path d="M42,42 L45.6,43 L42.2,44.4Z M58,42 L54.4,43 L57.8,44.4Z" fill="#FF2FB3"/>';
-      s += ln('M46.4,47 Q50,48.6 53.6,46.4', OUT, 1.1);
-      s += '</g>';
+    const W = pal.body || P.fire, D = pal.dark || P.fireD, M = pal.face || { b: '#FFD27A', s: '#FF8A3C', h: '#FFF6D6' };
+    const H = pal.horn || P.gold, IR = pal.iris || IRIS.gold, FL = pal.flame || P.flameIn;
+    let s = '', g = '';
+    s += shadowE(52, 92, t === 1 ? 22 : 30);
+    s += sparkle(10, 22, 3.6) + sparkle(92, 12, 3, '#22E6FF') + sparkle(92, 70, 2.4, '#FF2FB3');
+    if (t === 3) {
+      const wing = 'M44,50 C36,34 22,22 4,18 C10,24 10,28 6,32 C14,32 16,36 12,40 C20,40 22,44 18,48 C26,48 30,52 30,58Z';
+      g += part(wing, D, { w: 2.2, inner: ln('M40,50 C32,38 22,28 10,22', FL.b, 1.4) + ln('M36,54 C28,46 20,40 14,38', FL.b, 1) });
     }
+    // tail flame
+    g += part(lock(27, 58, 6, 40, 12, -4), W, { w: 2.2, inner: '<path d="' + lock(26, 57, 10, 44, 6, -3) + '" fill="' + FL.b + '"/>' }) + part(lock(27, 61, 6, 60, 8, 3), W, { w: 2 });
+    // far legs (shadow side)
+    g += part(limb([[34, 63], [30, 73], [33, 81], [31, 88]], [9, 6, 4.6, 4.2]), D, { w: 2.2 }) + hoof(31, 89, 5, P.hoof);
+    g += part(limb([[58, 60], [59, 72], [57, 80], [58, 88]], [8, 5.6, 4.6, 4.2]), D, { w: 2.2 }) + hoof(58, 89, 5, P.hoof);
+    // near legs (the body overlaps their tops)
+    g += part(limb([[40, 61], [43, 72], [40, 80], [41, 88]], [14, 8.4, 6, 5.4]), W, { w: 2.4 }) + hoof(41, 89, 5.6);
+    g += part(limb([[66, 57], [68, 70], [65, 79], [67, 88]], [12.4, 7.6, 5.8, 5.4]), W, { w: 2.4 }) + hoof(67, 89, 5.6);
+    if (t >= 2) g += part('M37.6,82 L43.6,82 L43.4,85 L37.8,85Z', H, { w: 1.4 }) + part('M63.8,81.5 L69.6,81.5 L69.6,84.5 L64,84.5Z', H, { w: 1.4 });
+    // body: deep chest, slim waist
+    const body = 'M22,60 C22,52 28,48 36,49 C44,47 52,42 62,42 C72,42 77,50 75,58 C73,67 65,71 55,71 L38,72 C28,72 22,68 22,60Z';
+    g += part(body, W, { w: 2.6, inner: ln('M28,67 C40,72 58,71 70,63', W.s, 2.6, ' opacity="0.5"') + ln('M40,52 C48,48 56,46 64,46', W.h, 1.2, ' opacity="0.7"') });
+    if (t >= 2) g += part('M60,47 L72,48 L74,58 L66,66 L58,60Z', P.goldC, { w: 1.8, inner: ln('M63,50 L66,62', GOLDSH, 1) }) + crest(66, 56, 0.6, P.mag);
+    // swept-back flame mane over the neck and shoulders
+    const mane = t === 1 ? 'M66,56 C63,47 63,39 67,31 L57,22 C59,27 59,31 57,34 L46,28 C50,34 51,38 49,41 L37,38 C43,43 46,47 46,50 L36,53 C43,55 48,57 52,59Z'
+      : 'M66,57 C62,47 62,38 67,29 L55,17 C57,23 57,28 55,32 L41,24 C46,31 47,36 45,40 L30,35 C37,41 41,46 41,50 L28,53 C37,56 45,58 51,60Z';
+    g += part(mane, W, { w: 2.4, inner: '<path d="' + mane + '" transform="translate(62 54) scale(0.62) translate(-62 -54)" fill="' + FL.b + '"/>' + '<path d="' + mane + '" transform="translate(62 54) scale(0.32) translate(-62 -54)" fill="#FFFBD0"/>' });
+    // head: big, angular, muzzle to the right
+    const head = 'M60,39 C60,27 68,20 78,21 C86,22 91,28 94,35 C96,40 93,45 88,46 L80,47 C72,48 65,47 62,45Z';
+    g += part(head, W, { w: 2.6, sx: -2, sy: -2.4, inner: '<path d="M82,29 C88,30 93,34 95,39 C94,44 90,46 83,47 C81,41 80,34 82,29Z" fill="' + M.b + '"/>' + '<path d="M84,44 C88,44 92,42 94,40" fill="none" stroke="' + M.s + '" stroke-width="1.4"/>' });
+    g += '<path d="M92.6,37 L94.6,38.4" stroke="' + OUT + '" stroke-width="1.3" stroke-linecap="round"/>' + ln('M85.5,44.4 L91,43.4', OUT, 1.1);
+    // ear
+    g += part(lock(67, 30, 54, 30, 6, -2), W, { w: 1.6, inner: '<path d="' + lock(66, 30, 57, 30, 2.4, -1.4) + '" fill="' + M.s + '"/>' });
+    // horns
+    const hw = t === 1 ? 5 : t === 2 ? 6.2 : 6.8;
+    const horn = t === 1 ? 'M71,26 C67,15 53,15 51,27 C50,36 60,39 63,32' : t === 2 ? 'M71,25 C65,11 47,11 45,27 C43,40 58,44 61,34 C62,30 58,28 56,31' : 'M71,24 C63,7 41,8 39,27 C37,43 55,47 59,36 C61,31 56,28 54,32';
+    if (t >= 2) g += part(flame(52, 16, 16, 14, 3, -5), W, { w: 1.8, inner: '<path d="' + flame(52, 16, 9, 8, 2, -3) + '" fill="' + FL.b + '"/>' });
+    g += tube(horn, hw, H, { ridge: GOLDSH });
+    g += tube(t === 1 ? 'M78,23 L83,14' : 'M78,22 L87,8', t === 1 ? 3 : 3.8, H);
+    g += part(flame(76, 25, 10, t === 1 ? 10 : 13, 3, 3), W, { w: 1.6, inner: '<path d="' + flame(76, 25, 5, 6, 2, 2) + '" fill="' + FL.b + '"/>' });
+    g += feye(81.5, 32.5, t === 3 ? 4.1 : 4.4, 1, t === 3 ? IRIS.cyan : IR, { glow: t === 3 ? '#22E6FF' : null });
+    if (t === 3) g += crest(72, 16, 1, P.mag) + energy('M10,86 C22,80 30,88 42,82', FL.b, 1.4) + energy('M74,92 C80,88 88,92 96,86', '#22E6FF', 1.2);
+    s += t === 1 ? sc(g, 54, 62, 0.88) : g;
     return s;
   }
 
+  // TAURUS: earth bull. t1 leaf-crested calf, t2 grove bull with vines, t3 crystal-armoured titan.
   function bullRig(t, pal) {
     pal = pal || {};
-    const B = pal.body || P.earth, M = pal.moss || P.moss, MU = pal.muzzle || P.mint, H = pal.horn || P.gold, IR = pal.iris || IRIS.gold;
-    let s = '';
-    if (t === 1) {
-      s += shadowE(50, 91, 26);
-      s += sparkle(16, 28, 3.6) + sparkle(86, 36, 2.8, '#22E6FF');
-      s += tube('M37,76 L37,87', 9, B) + tube('M63,76 L63,87', 9, B);
-      s += tube('M44,78 L44,89', 9.5, B) + tube('M56,78 L56,89', 9.5, B);
-      [37, 63].forEach(x => { s += tube('M' + x + ',86 L' + x + ',88', 10, P.hoof, { cap: 'butt' }); });
-      [44, 56].forEach(x => { s += tube('M' + x + ',88 L' + x + ',90', 10.5, P.hoof, { cap: 'butt' }); });
-      s += part('M25,66 C25,50 37,45 50,45 C63,45 75,50 75,66 C75,80 64,86 50,86 C36,86 25,80 25,66Z', B, { w: 2.6 });
-      s += part(blob(50, 48, 21, 7, 10, 3, 3.3), M, { w: 2.2 });
-      s += part(lock(54, 42, 60, 30, 7, -2), M) + part(lock(50, 42, 44, 32, 5, 2), M);
-      s += part(lock(36, 54, 25, 52, 7, -2), B) + part(mir(lock(36, 54, 25, 52, 7, -2)), B);
-      s += part('M38,49 C33,47 29,41 31,35 C35,39 38,41 42,44Z', H, { w: 2 }) + part(mir('M38,49 C33,47 29,41 31,35 C35,39 38,41 42,44Z'), H, { w: 2 });
-      s += part('M34,59 C34,47 42,43 50,43 C58,43 66,47 66,59 C66,69 60,75 50,75 C40,75 34,69 34,59Z', B, { sx: -2, sy: -2.6 });
-      s += part(blob(50, 45.5, 9, 4, 7, 2, 0.3), M, { w: 1.8 });
-      s += part('M38.5,67.5 C38.5,62 44,61 50,61 C56,61 61.5,62 61.5,67.5 C61.5,72.5 56,75 50,75 C44,75 38.5,72.5 38.5,67.5Z', MU, { sx: -1.5, sy: -1.8 });
-      s += '<ellipse cx="45.5" cy="67.5" rx="1.6" ry="1.1" fill="' + OUT + '"/><ellipse cx="54.5" cy="67.5" rx="1.6" ry="1.1" fill="' + OUT + '"/>';
-      s += '<path d="M47,73.5 A3,3 0 1 0 53,73.5" fill="none" stroke="' + OUT + '" stroke-width="3.2"/><path d="M47,73.5 A3,3 0 1 0 53,73.5" fill="none" stroke="' + GOLD + '" stroke-width="1.6"/>';
-      s += ceye(43.2, 56, 4.4, -1, IR) + ceye(56.8, 56, 4.4, 1, IR);
-      s += '<path d="M48,49.5 L50,46.5 L52,49.5 L50,51Z" fill="' + GOLD + '" stroke="' + OUT + '" stroke-width="0.8"/>';
-    } else if (t === 2) {
-      s += shadowE(50, 93, 32);
-      s += sparkle(10, 22, 4) + sparkle(90, 22, 3, '#22E6FF') + sparkle(90, 78, 2.4);
-      s += tube('M30,74 L29,92', 8, B) + tube('M70,74 L71,92', 8, B);
-      s += tube('M40,76 L39,94', 8.5, B) + tube('M60,76 L61,94', 8.5, B);
-      [[29, 90], [71, 90], [39, 92], [61, 92]].forEach(([x, y]) => { s += tube('M' + x + ',' + y + ' L' + x + ',' + (y + 2.2) + '', 9.5, P.hoof, { cap: 'butt' }); });
-      s += part(lock(30, 46, 20, 22, 8, -3), M) + part(lock(40, 40, 36, 12, 9, 2), M) + part(lock(60, 40, 66, 13, 9, -2), M) + part(lock(70, 46, 82, 24, 8, 3), M);
-      s += part(lock(50, 40, 50, 8, 10, 0), P.jade);
-      s += part('M19,62 C19,46 33,40 50,40 C67,40 81,46 81,62 C81,76 68,83 50,83 C32,83 19,76 19,62Z', B, { w: 2.6 });
-      s += part(blob(50, 43, 26, 7, 12, 3.2, 3.3), M, { w: 2.2 });
-      s += part('M24,52 L29,46 L33,53 L28,58Z', P.crystal, { w: 1.6 }) + part(mir('M24,52 L29,46 L33,53 L28,58Z'), P.crystal, { w: 1.6 });
-      s += part(lock(37, 45, 23, 44, 7, -2), B) + part(mir(lock(37, 45, 23, 44, 7, -2)), B);
-      const hn = 'M39,40 C28,40 15,32 12,18 C21,25 30,29 42,33Z';
-      s += part(hn, H, { w: 2.2 }) + part(mir(hn), H, { w: 2.2 });
-      s += part('M36,50 C36,38 43,34 50,34 C57,34 64,38 64,50 C64,62 58,68 50,68 C42,68 36,62 36,50Z', B, { sx: -2, sy: -2.6 });
-      s += part(blob(50, 36.5, 9, 3.6, 7, 2, 0.3), M, { w: 1.8 });
-      s += part('M40,61 C40,56.5 45,55.5 50,55.5 C55,55.5 60,56.5 60,61 C60,65.5 55,68 50,68 C45,68 40,65.5 40,61Z', MU, { sx: -1.4, sy: -1.6 });
-      s += '<ellipse cx="46" cy="61" rx="1.5" ry="1" fill="' + OUT + '"/><ellipse cx="54" cy="61" rx="1.5" ry="1" fill="' + OUT + '"/>';
-      s += ceye(44.2, 48.4, 4, -1, IR) + ceye(55.8, 48.4, 4, 1, IR);
-      s += '<path d="M47.5,41 L50,37.5 L52.5,41 L50,43Z" fill="#22E6FF" stroke="' + OUT + '" stroke-width="0.8"/>';
-    } else {
-      s += shadowE(50, 95, 36);
-      s += sparkle(8, 42, 3.6, '#22E6FF') + sparkle(92, 40, 3.6) + sparkle(50, 4, 3);
-      const spk = (x, y, h, w) => part('M' + (x - w) + ',' + y + ' L' + x + ',' + (y - h) + ' L' + (x + w) + ',' + y + 'Z', P.crystal, { w: 1.8, sx: -1.4, sy: -1 });
-      s += spk(30, 44, 18, 6) + spk(42, 38, 26, 6) + spk(58, 38, 26, 6) + spk(70, 44, 18, 6) + spk(50, 36, 30, 6);
-      s += tube('M27,76 L24,94', 10, B) + tube('M73,76 L76,94', 10, B);
-      s += tube('M38,78 L36.5,96', 10.5, B) + tube('M62,78 L63.5,96', 10.5, B);
-      [[25, 84], [75, 84], [37, 86], [63, 86]].forEach(([x, y]) => { s += tube('M' + x + ',' + y + ' L' + x + ',' + (y + 4) + '', 12, P.goldC, { cap: 'butt' }); });
-      [[24, 92], [76, 92], [36.5, 94], [63.5, 94]].forEach(([x, y]) => { s += tube('M' + x + ',' + y + ' L' + x + ',' + (y + 2.4) + '', 11.5, P.hoof, { cap: 'butt' }); });
-      s += part('M13,62 C13,42 31,35 50,35 C69,35 87,42 87,62 C87,78 70,86 50,86 C30,86 13,78 13,62Z', B, { w: 2.8 });
-      const pad = 'M14,58 C14,46 22,40 34,40 L38,52 C30,52 24,56 20,64Z';
-      s += part(pad, P.goldC, { w: 2.2, inner: ln('M17,56 C20,48 26,44 34,44', GOLDSH, 1) }) + part(mir(pad), P.goldC, { w: 2.2, inner: ln('M83,56 C80,48 74,44 66,44', GOLDSH, 1) });
-      s += ln('M24,70 L34,76 L46,74', '#22E6FF', 1.4) + ln('M76,70 L66,76 L54,74', '#22E6FF', 1.4);
-      const hn = 'M39,40 C25,39 9,30 6,8 C14,18 24,24 39,29 C42,31 42,37 39,40Z';
-      s += part(hn, P.goldC, { w: 2.2 }) + part(mir(hn), P.goldC, { w: 2.2 });
-      s += part('M6,8 L10,13 L13,20 L8,16Z', P.crystal, { w: 1.2 }) + part(mir('M6,8 L10,13 L13,20 L8,16Z'), P.crystal, { w: 1.2 });
-      s += part('M36,44 L44,33 L56,33 L64,44 L62,58 C60,65 55,69 50,69 C45,69 40,65 38,58Z', B, { sx: -2, sy: -2.4 });
-      s += part('M39,42 L50,31 L61,42 L57,47 L50,41 L43,47Z', P.goldC, { w: 2 });
-      s += part('M50,32 L52.6,36.5 L50,41 L47.4,36.5Z', P.crystal, { w: 1.1 });
-      s += part('M41,60 C41,56 45,55 50,55 C55,55 59,56 59,60 C59,65.5 55,69 50,69 C45,69 41,65.5 41,60Z', P.jade, { sx: -1.4, sy: -1.6 });
-      s += '<ellipse cx="46.5" cy="61" rx="1.4" ry="1" fill="#22E6FF"/><ellipse cx="53.5" cy="61" rx="1.4" ry="1" fill="#22E6FF"/>';
-      s += ceye(44.4, 50.5, 3.7, -1, IRIS.cyan, { slit: true, glow: '#22E6FF' }) + ceye(55.6, 50.5, 3.7, 1, IRIS.cyan, { slit: true, glow: '#22E6FF' });
-    }
+    const W = pal.body || P.earth, D = pal.dark || P.jade, MO = pal.moss || P.moss, MU = pal.muzzle || P.mint, H = pal.horn || (t === 3 ? P.crystal : P.gold);
+    const IR = pal.iris || (t === 3 ? IRIS.gold : IRIS.jade);
+    let s = '', g = '';
+    s += shadowE(50, 92, t === 1 ? 24 : 36);
+    s += sparkle(8, 22, 3.4, '#22E6FF') + sparkle(92, 12, 3) + sparkle(8, 70, 2.4);
+    if (t === 3) [[26, 50, 16, 26], [36, 44, 30, 18], [48, 40, 46, 12], [60, 40, 64, 16]].forEach(([x, y, tx, ty]) => { g += part('M' + (x - 5) + ',' + (y + 3) + ' L' + tx + ',' + ty + ' L' + (x + 5) + ',' + (y + 2) + 'Z', P.crystal, { w: 1.8, sx: -1.2, sy: -1.4 }); });
+    // tail
+    g += tube('M18,60 C9,62 7,72 11,78', 2.8, D) + part(t >= 2 ? lock(11, 76, 5, 88, 6, 2) : lock(11, 76, 8, 84, 4.5, 1), MO, { w: 1.6 });
+    // far legs
+    g += part(limb([[30, 68], [28, 79], [28, 88]], [12, 8.4, 7.6]), D, { w: 2.2 }) + hoof(28, 89.5, 8.4, P.hoof);
+    g += part(limb([[64, 68], [67, 79], [68, 88]], [12, 8.4, 7.6]), D, { w: 2.2 }) + hoof(68, 89.5, 8.4, P.hoof);
+    // near legs: thick thighs (the body overlaps their tops)
+    g += part(limb([[38, 64], [40, 78], [39, 88]], [17, 10.6, 9.4]), W, { w: 2.6 }) + hoof(39, 89.5, 10);
+    g += part(limb([[70, 62], [72, 77], [73, 88]], [16, 10.4, 9.4]), W, { w: 2.6 }) + hoof(73, 89.5, 10);
+    if (t >= 2) g += part('M33.6,80 L44.4,80 L44.2,83.4 L33.8,83.4Z', P.gold, { w: 1.4 }) + part('M67.6,80 L78.4,80 L78.4,83.4 L67.8,83.4Z', P.gold, { w: 1.4 });
+    // body: big shoulder hump in front
+    const body = 'M15,64 C13,52 21,46 33,46 C41,40 55,34 67,37 C79,40 84,51 81,61 C78,71 66,77 50,77 C32,77 17,75 15,64Z';
+    g += part(body, W, { w: 2.8, inner: ln('M20,70 C34,77 58,77 74,68', W.s, 2.8, ' opacity="0.5"') + ln('M34,50 C44,42 56,40 66,41', W.h, 1.3, ' opacity="0.7"') });
+    g += part(blob(52, 40, t === 1 ? 13 : 18, t === 1 ? 4.6 : 6.4, 9, 2.6, 0.2), MO, { w: 2 });
+    if (t >= 2) g += ln('M22,58 C30,50 38,60 46,52 C52,46 60,56 68,48', '#C8FF8A', 1.6) + part(lock(34, 46, 28, 36, 5, 2), MO, { w: 1.4 }) + part(lock(62, 40, 70, 30, 5, -2), MO, { w: 1.4 });
+    if (t === 3) g += part('M28,56 L44,50 L60,56 L56,68 L44,72 L32,68Z', P.goldC, { w: 2, inner: ln('M44,50 L44,72', GOLDSH, 1) }) + crest(44, 61, 0.9, P.crystal);
+    // head low and forward
+    const head = 'M66,48 C68,38 78,33 87,36 C94,39 98,47 97,55 C96,62 91,66 85,66 C79,66 73,63 69,58 C66,55 65,51 66,48Z';
+    g += part(head, W, { w: 2.6, sx: -2, sy: -2.4, inner: '<path d="M84,52 C90,51 97,54 97,58 C96,64 90,66 85,66 C83,61 83,56 84,52Z" fill="' + MU.b + '"/>' });
+    g += '<ellipse cx="93.4" cy="58.4" rx="1.1" ry="0.8" fill="' + OUT + '"/>' + ln('M87,63.4 L94,62.4', OUT, 1.1);
+    if (t >= 2) g += '<path d="M91.4,60.6 C89,64.6 92,67 94.6,64.6" fill="none" stroke="' + OUT + '" stroke-width="2.6"/><path d="M91.4,60.6 C89,64.6 92,67 94.6,64.6" fill="none" stroke="' + GOLD + '" stroke-width="1.3"/>';
+    // horns sweeping forward and up
+    const hw = t === 1 ? 5 : t === 2 ? 6.4 : 7;
+    const rid = t === 3 ? '#1E9FD8' : GOLDSH;
+    g += tube(t === 1 ? 'M72,42 C70,33 74,27 81,26' : t === 2 ? 'M71,41 C66,30 70,20 83,18' : 'M70,41 C62,28 66,13 83,10', hw, H, { ridge: rid });
+    g += tube(t === 1 ? 'M84,38 C86,31 90,28 95,28' : t === 2 ? 'M84,37 C86,28 92,23 98,23' : 'M84,36 C86,25 92,18 99,16', hw * 0.86, H, { ridge: rid });
+    g += part(lock(71, 46, 59, 42, 6.4, -2), W, { w: 1.6, inner: '<path d="' + lock(70, 46, 62, 43, 2.4, -1.4) + '" fill="' + MU.s + '"/>' });
+    g += part(lock(78, 37, t === 1 ? 74 : 72, t === 1 ? 26 : 22, 6, 2), MO, { w: 1.6 });
+    g += feye(85.5, 46, t === 1 ? 4 : 4.3, 1, IR, { glow: t === 3 ? '#FFC93C' : null });
+    if (t === 3) g += energy('M4,92 C16,86 24,94 38,88', '#C8FF8A', 1.2);
+    s += t === 1 ? sc(g, 52, 66, 0.86) : g;
     return s;
   }
 
-  function wisp(cx, cy, r, dir, pal, acc, t, face) {
-    let s = '';
-    const tailX = cx + dir * r * 0.9;
-    if (t === 3) {
-      const fin = 'M' + f1(cx - dir * r * 0.6) + ',' + f1(cy) + ' L' + f1(cx - dir * r * 2.4) + ',' + f1(cy - r * 1.3) + ' L' + f1(cx - dir * r * 1.5) + ',' + f1(cy - r * 0.1) + ' L' + f1(cx - dir * r * 2.2) + ',' + f1(cy + r * 0.6) + ' L' + f1(cx - dir * r * 0.5) + ',' + f1(cy + r * 0.7) + 'Z';
-      s += part(fin, { b: acc.b, s: acc.s, h: acc.h }, { w: 2 });
-    }
-    const body = t === 3
-      ? 'M' + f1(cx) + ',' + f1(cy - r * 1.55) + ' C' + f1(cx + r * 0.7) + ',' + f1(cy - r * 1.1) + ' ' + f1(cx + r * 1.05) + ',' + f1(cy - r * 0.4) + ' ' + f1(cx + r) + ',' + f1(cy) + ' C' + f1(cx + r * 0.95) + ',' + f1(cy + r * 0.9) + ' ' + f1(cx + r * 0.2) + ',' + f1(cy + r * 1.1) + ' ' + f1(tailX) + ',' + f1(cy + r * 2.3) + ' C' + f1(cx - dir * r * 0.5) + ',' + f1(cy + r * 1.5) + ' ' + f1(cx - r) + ',' + f1(cy + r * 0.9) + ' ' + f1(cx - r) + ',' + f1(cy) + ' C' + f1(cx - r * 1.05) + ',' + f1(cy - r * 0.4) + ' ' + f1(cx - r * 0.7) + ',' + f1(cy - r * 1.1) + ' ' + f1(cx) + ',' + f1(cy - r * 1.55) + 'Z'
-      : 'M' + f1(cx - r) + ',' + f1(cy) + ' C' + f1(cx - r) + ',' + f1(cy - r * 1.35) + ' ' + f1(cx + r) + ',' + f1(cy - r * 1.35) + ' ' + f1(cx + r) + ',' + f1(cy) + ' C' + f1(cx + r) + ',' + f1(cy + r * 0.9) + ' ' + f1(cx + r * 0.2) + ',' + f1(cy + r * 1.1) + ' ' + f1(tailX) + ',' + f1(cy + r * (t === 2 ? 2.4 : 1.9)) + ' C' + f1(cx - dir * r * 0.7) + ',' + f1(cy + r * 1.5) + ' ' + f1(cx - r) + ',' + f1(cy + r * 0.85) + ' ' + f1(cx - r) + ',' + f1(cy) + 'Z';
-    if (t >= 2) s += tube('M' + f1(cx - dir * r * 0.9) + ',' + f1(cy + r * 0.3) + ' C' + f1(cx - dir * r * 1.8) + ',' + f1(cy + r * 0.4) + ' ' + f1(cx - dir * r * 2) + ',' + f1(cy - r * 0.6) + ' ' + f1(cx - dir * r * 1.5) + ',' + f1(cy - r * 0.9), 3, acc);
-    s += part(body, pal, { w: 2.4, inner: '<path d="M' + f1(cx - r * 0.7) + ',' + f1(cy + r * 0.6) + ' Q' + f1(cx) + ',' + f1(cy + r * 1.1) + ' ' + f1(cx + r * 0.8) + ',' + f1(cy + r * 0.4) + '" stroke="' + acc.b + '" stroke-width="1.4" fill="none" opacity="0.8"/>' });
-    if (t === 2) s += part(blob(cx, cy + r * 0.55, r * 0.75, r * 0.28, 7, 1.8, 0), P.cloud, { w: 1.6 });
-    if (t === 3) {
-      s += part('M' + f1(cx - r * 0.9) + ',' + f1(cy + r * 0.35) + ' L' + f1(cx) + ',' + f1(cy + r * 0.62) + ' L' + f1(cx + r * 0.9) + ',' + f1(cy + r * 0.35) + ' L' + f1(cx + r * 0.7) + ',' + f1(cy + r * 0.8) + ' L' + f1(cx) + ',' + f1(cy + r * 1.05) + ' L' + f1(cx - r * 0.7) + ',' + f1(cy + r * 0.8) + 'Z', P.goldC, { w: 1.6 });
-      s += part('M' + f1(cx - r * 0.55) + ',' + f1(cy - r * 0.85) + ' L' + f1(cx) + ',' + f1(cy - r * 1.35) + ' L' + f1(cx + r * 0.55) + ',' + f1(cy - r * 0.85) + ' L' + f1(cx) + ',' + f1(cy - r * 0.62) + 'Z', P.goldC, { w: 1.4 });
-    } else {
-      s += tube('M' + f1(cx + dir * r * 0.1) + ',' + f1(cy - r * 0.98) + ' C' + f1(cx + dir * r * 0.2) + ',' + f1(cy - r * 1.7) + ' ' + f1(cx - dir * r * 0.9) + ',' + f1(cy - r * 1.8) + ' ' + f1(cx - dir * r * 0.6) + ',' + f1(cy - r * 1.25), 2.6, acc);
-    }
-    const ek = r * (t === 3 ? 0.27 : 0.31), ey = cy - r * 0.08;
-    s += ceye(f1(cx - r * 0.38), f1(ey), f1(ek), -1, face || IRIS.cyan, { slit: t === 3, brow: OUT }) + ceye(f1(cx + r * 0.38), f1(ey), f1(ek), 1, face || IRIS.cyan, { slit: t === 3 });
-    s += '<path d="M' + f1(cx - r * 0.82) + ',' + f1(cy + r * 0.2) + ' l' + f1(r * 0.22) + ',' + f1(r * 0.07) + ' l' + f1(-r * 0.22) + ',' + f1(r * 0.08) + 'Z M' + f1(cx + r * 0.82) + ',' + f1(cy + r * 0.2) + ' l' + f1(-r * 0.22) + ',' + f1(r * 0.07) + ' l' + f1(r * 0.22) + ',' + f1(r * 0.08) + 'Z" fill="' + acc.b + '"/>';
-    s += ln('M' + f1(cx - r * 0.18) + ',' + f1(cy + r * 0.36) + ' Q' + f1(cx) + ',' + f1(cy + r * 0.5) + ' ' + f1(cx + r * 0.22) + ',' + f1(cy + r * 0.3), OUT, 1.1);
-    return s;
+  // GEMINI: twin wind sylphs (sleek fox-serpent spirits) circling each other. t3 crowned, with lightning.
+  function sylph(cx, cy, k, dir, pal, acc, t, iris) {
+    let g = '';
+    // fins along the back
+    g += part(lock(46, 47, 38, 32, 7, -3), acc, { w: 1.6 }) + part(lock(32, 53, 22, 40, 6, -3), acc, { w: 1.6 });
+    if (t >= 2) g += part(lock(20, 52, 8, 40, 5, -2), acc, { w: 1.4 });
+    // tapered S body from neck to tail tip
+    const pts = t === 1 ? [[62, 44], [50, 50], [38, 55], [26, 55], [16, 50], [8, 46]] : [[62, 44], [50, 51], [38, 57], [24, 58], [12, 52], [2, 48]];
+    g += part(limb(pts, [14, 13, 10.6, 7.4, 4.2, 1.6]), pal, { w: 2.4, inner: ln('M58,49 C48,55 34,60 20,58', acc.b, 1.4, ' opacity="0.7"') });
+    // chest tuft
+    g += part(lock(62, 47, 52, 56, 7, 2), { b: '#FFFFFF', s: pal.s, h: '#FFFFFF' }, { w: 1.6 });
+    // ears
+    g += part(lock(64, 33, 56, 12, 8, -2), pal, { w: 2, inner: '<path d="' + lock(64, 32, 57, 17, 3.2, -1.6) + '" fill="' + acc.b + '"/>' });
+    g += part(lock(71, 32, 79, 12, 8, 2), pal, { w: 2, inner: '<path d="' + lock(71, 31, 78, 17, 3.2, 1.6) + '" fill="' + acc.b + '"/>' });
+    // head: sleek fox muzzle
+    g += part('M57,40 C57,31 65,27 73,29 C80,31 87,36 90,42 C87,46 80,48 72,48 C63,48 57,46 57,40Z', pal, { w: 2.4, sx: -1.6, sy: -2 });
+    g += '<ellipse cx="89" cy="42" rx="1.1" ry="0.9" fill="' + OUT + '"/>' + ln('M79,46 L87,44.8', OUT, 1);
+    g += part(lock(60, 44, 52, 48, 6, 1), pal, { w: 1.4 });
+    g += feye(73.5, 37.5, 3.9, 1, iris, { glow: t === 3 ? acc.b : null });
+    if (t >= 2) g += part(blob(40, 60, 10, 3, 6, 1.6, 0), P.cloud, { w: 1.4 });
+    if (t === 3) g += part('M62,28 L65,19 L68.6,25 L72.4,18 L74.4,28Z', P.goldC, { w: 1.3 });
+    const T = 'translate(' + cx + ' ' + cy + ') scale(' + f1(k * dir) + ' ' + k + ') translate(-50 -45)';
+    return '<g transform="' + T + '">' + g + '</g>';
   }
   function twinRig(t, pal) {
     pal = pal || {};
-    const A = pal.a || P.air, B = pal.b || P.airM;
+    const A = pal.a || { b: '#7FF3FF', s: '#1EA6E0', h: '#FFFFFF', r: '#FFFFFF' }, B = pal.b || { b: '#FF8BDA', s: '#C2168C', h: '#FFE0F3', r: '#FFF0A8' };
     let s = '';
-    if (t === 1) {
-      s += sparkle(12, 18, 3.6, '#22E6FF') + sparkle(88, 26, 3) + sparkle(18, 84, 2.6, '#FF2FB3');
-      s += '<ellipse cx="50" cy="56" rx="38" ry="14" transform="rotate(-18 50 56)" fill="none" stroke="' + OUT + '" stroke-width="4"/><ellipse cx="50" cy="56" rx="38" ry="14" transform="rotate(-18 50 56)" fill="none" stroke="#22E6FF" stroke-width="2" stroke-dasharray="7 4"/>';
-      s += wisp(35, 47, 14, -1, A, P.cyan, 1) + wisp(65, 60, 14, 1, B, P.mag, 1, IRIS.mag);
-    } else if (t === 2) {
-      s += sparkle(10, 14, 4, '#22E6FF') + sparkle(90, 18, 3.2) + sparkle(50, 92, 3, '#FF2FB3');
-      s += tube('M8,70 C24,82 44,84 56,70 C68,56 84,58 94,66', 3.2, P.cyan) + tube('M6,40 C20,30 34,30 44,40', 2.6, P.mag);
-      s += wisp(33, 42, 15, -1, A, P.cyan, 2) + wisp(67, 54, 15, 1, B, P.mag, 2, IRIS.mag);
-    } else {
-      s += sparkle(50, 8, 3.6) + sparkle(8, 86, 3, '#22E6FF') + sparkle(92, 88, 3, '#FF2FB3');
-      s += part('M50,96 L44,70 L50,74 L46,52 L56,78 L50,76Z', P.cyan, { w: 1.6 });
-      s += tube('M4,30 C20,22 30,40 22,52 C16,62 26,74 40,70', 2.6, P.cyan) + tube('M96,30 C80,22 70,40 78,52 C84,62 74,74 60,70', 2.6, P.mag);
-      s += wisp(31, 46, 15, -1, A, P.cyan, 3) + wisp(69, 46, 15, 1, B, P.mag, 3, IRIS.mag);
-    }
+    s += sparkle(8, 12, 3.6, '#22E6FF') + sparkle(92, 20, 3) + sparkle(50, 95, 2.8, '#FF2FB3');
+    s += energy('M10,60 C12,30 50,16 76,26 C94,34 94,62 78,76', '#22E6FF', t === 1 ? 1 : 1.4) + energy('M90,40 C88,70 50,84 24,74 C6,66 6,36 22,24', '#FF2FB3', t === 1 ? 1 : 1.4);
+    if (t === 3) s += part('M50,99 L43,74 L50,77 L44,54 L58,80 L51,78Z', P.gold, { w: 1.6 });
+    const k = t === 1 ? 0.7 : t === 2 ? 0.78 : 0.82;
+    s += sylph(36, 62, k, 1, A, P.cyan, t, IRIS.cyan) + sylph(64, 36, k, -1, B, P.mag, t, IRIS.mag);
     return s;
   }
 
-  function claw(cx, cy, s, side, rot, pal) {
-    const g = '<g transform="translate(' + cx + ' ' + cy + ') rotate(' + (rot * side) + ') scale(' + f1(s * side) + ' ' + s + ')">';
-    const upper = 'M0,0 C-1,-6 2,-12 8,-13 C6,-9 5,-6 6,-3 Z';
-    const lower = 'M0,0 C3,-2 7,-3 10,-6 C10,-2 7,2 2,3 Z';
-    const palm = 'M-4,4 C-6,-1 -3,-5 1,-5 C5,-5 7,-1 5,3 C3,6 -2,7 -4,4Z';
-    return g + part(lower, pal, { w: 2.2 / s, sx: -0.8, sy: -1 }) + part(upper, pal, { w: 2.2 / s, sx: -0.8, sy: -1 }) + part(palm, pal, { w: 2.2 / s, sx: -0.8, sy: -1 }) + '</g>';
+  // CANCER: moon crab, front view with claws raised. t2 tide crest, t3 abyssal spiked carapace.
+  function pincer(cx, cy, k, side, rot, pal) {
+    const g = '<g transform="translate(' + cx + ' ' + cy + ') rotate(' + (rot * side) + ') scale(' + f1(k * side) + ' ' + k + ')">';
+    const upper = 'M-2,2 C-4,-6 0,-14 9,-16 C7,-11 6,-7 7,-2Z';
+    const lower = 'M-2,2 C3,0 9,-2 13,-7 C13,-1 9,4 2,5Z';
+    const palm = 'M-6,6 C-8,0 -4,-4 1,-4 C6,-4 8,1 6,5 C3,9 -3,10 -6,6Z';
+    const w = 2.3 / k;
+    return g + part(lower, pal, { w, sx: -0.8, sy: -1 }) + part(upper, pal, { w, sx: -0.8, sy: -1, inner: ln('M0,-2 C1,-8 4,-12 7,-13', '#FFFFFF', 0.9 / k, ' opacity="0.7"') }) + part(palm, pal, { w, sx: -0.8, sy: -1 }) + '</g>';
   }
   function shellRig(t, pal) {
     pal = pal || {};
-    const S = pal.shell || P.water, F = pal.face || P.waterL, IR = pal.iris || IRIS.cyan;
-    let s = '';
-    if (t === 1) {
-      s += shadowE(50, 90, 24);
-      s += sparkle(14, 26, 3.4, '#22E6FF') + sparkle(86, 22, 3) + sparkle(88, 70, 2.4);
-      [[30, 76, 22, 86], [34, 80, 28, 90], [70, 76, 78, 86], [66, 80, 72, 90]].forEach(a => { s += tube('M' + a[0] + ',' + a[1] + ' L' + a[2] + ',' + a[3], 3.6, S); });
-      s += claw(26, 64, 1.35, -1, -20, S) + claw(74, 64, 1.35, 1, -20, S);
-      s += part('M33,66 C33,57 67,57 67,66 C67,79 59,85 50,85 C41,85 33,79 33,66Z', F, { sx: -1.8, sy: -2 });
-      s += part('M23,63 C23,38 39,27 50,27 C61,27 77,38 77,63 C67,58 33,58 23,63Z', S, { w: 2.6, inner: ln('M30,57 C32,44 41,35 50,34 C59,35 68,44 70,57', P.water.h, 1.4) + ln('M37,58 C39,49 44,43 50,42 C56,43 61,49 63,58', '#7FF6FF', 1.2) });
-      s += part('M56,34 C49,34 45,40 46,46 C47,51 52,53 56,52 C51,50 49,46 50,42 C51,38 53,36 56,34Z', P.gold, { w: 1.6 });
-      s += ceye(44, 69.5, 4.2, -1, IR) + ceye(56, 69.5, 4.2, 1, IR);
-      s += ln('M47,77.5 Q50,79.5 53,77', OUT, 1.2) + '<path d="M39,73 L42,74 L39,75.3Z M61,73 L58,74 L61,75.3Z" fill="#FF2FB3"/>';
-    } else if (t === 2) {
-      s += shadowE(50, 92, 30);
-      s += sparkle(10, 20, 3.8, '#22E6FF') + sparkle(90, 16, 3.2) + sparkle(50, 6, 2.6);
-      [[26, 76, 16, 88], [30, 80, 22, 92], [36, 82, 32, 94], [74, 76, 84, 88], [70, 80, 78, 92], [64, 82, 68, 94]].forEach(a => { s += tube('M' + a[0] + ',' + a[1] + ' L' + a[2] + ',' + a[3], 3.4, S); });
-      s += claw(20, 58, 1.8, -1, -28, S) + claw(80, 58, 1.8, 1, -28, S);
-      s += part('M31,67 C31,57 69,57 69,67 C69,81 60,87 50,87 C40,87 31,81 31,67Z', F, { sx: -1.8, sy: -2 });
-      s += part('M38,30 C40,14 60,6 74,14 C62,14 56,20 58,28 C62,24 68,24 70,30Z', P.waterL, { w: 2.2, inner: ln('M42,28 C46,18 56,12 68,13', '#FFFFFF', 1.2) });
-      s += part('M17,64 C17,38 35,26 50,26 C65,26 83,38 83,64 C70,58 30,58 17,64Z', S, { w: 2.6, inner: ln('M25,58 C28,42 39,33 50,32 C61,33 72,42 75,58', P.water.h, 1.4) + ln('M33,59 C35,48 42,40 50,40 C58,40 65,48 67,59', '#7FF6FF', 1.2) });
-      [[20, 56], [27, 44], [73, 44], [80, 56]].forEach(([x, y]) => { s += part(starPts(x, y, 4, 1.8, 4, -Math.PI / 4), P.waterL, { w: 1.2 }); });
-      s += part('M57,33 C50,33 46,39 47,45 C48,50 53,52 57,51 C52,49 50,45 51,41 C52,37 54,35 57,33Z', P.goldC, { w: 1.6 });
-      s += ceye(43.5, 70, 4.2, -1, IR) + ceye(56.5, 70, 4.2, 1, IR);
-      s += ln('M46.5,78.5 Q50,80.5 53.5,78', OUT, 1.2) + '<path d="M47.5,79 L48.5,79.4 L48.1,81Z" fill="#FFF" stroke="' + OUT + '" stroke-width="0.45"/>';
-    } else {
-      const A = pal.shell || P.abyss;
-      s += shadowE(50, 94, 34);
-      s += sparkle(8, 38, 3.4, '#22E6FF') + sparkle(92, 36, 3.4) + sparkle(50, 4, 3, '#FF2FB3');
-      [[24, 76, 10, 90], [28, 80, 16, 94], [34, 83, 28, 96], [76, 76, 90, 90], [72, 80, 84, 94], [66, 83, 72, 96]].forEach(a => { s += tube('M' + a[0] + ',' + a[1] + ' L' + a[2] + ',' + a[3], 3.6, A); });
-      s += claw(15, 52, 2.3, -1, -34, A) + claw(85, 52, 2.3, 1, -34, A);
-      s += part('M12,40 L16,48 L8,46Z', P.crystal, { w: 1.2 }) + part(mir('M12,40 L16,48 L8,46Z'), P.crystal, { w: 1.2 });
-      s += part('M30,68 C30,58 70,58 70,68 C70,82 61,88 50,88 C39,88 30,82 30,68Z', { b: '#3558E8', s: '#1A2A9A', h: '#7FA0FF' }, { sx: -1.8, sy: -2 });
-      const spikes = [];
-      for (let i = 0; i < 9; i++) { const a = Math.PI + (i + 0.5) / 9 * Math.PI, x = 50 + Math.cos(a) * 36, y = 62 + Math.sin(a) * 36; spikes.push([x, y, a]); }
-      spikes.forEach(([x, y, a]) => { s += part('M' + f1(x - Math.sin(a) * 4) + ',' + f1(y + Math.cos(a) * 4) + ' L' + f1(x + Math.cos(a) * 11) + ',' + f1(y + Math.sin(a) * 11) + ' L' + f1(x + Math.sin(a) * 4) + ',' + f1(y - Math.cos(a) * 4) + 'Z', P.crystal, { w: 1.6, sx: -1, sy: -1 }); });
-      s += part('M14,64 C14,36 33,24 50,24 C67,24 86,36 86,64 C72,57 28,57 14,64Z', A, { w: 2.8, inner: ln('M22,58 C25,40 37,31 50,30 C63,31 75,40 78,58', '#22E6FF', 1.6) + ln('M50,30 L50,58 M36,34 L40,58 M64,34 L60,58', '#22E6FF', 1.2) });
-      s += part('M33,62 L50,56 L67,62 L64,67 L50,63 L36,67Z', P.goldC, { w: 1.8 });
-      s += part('M57,36 C50,36 46,41 47,46 C48,51 53,53 57,52 C52,50 50,46 51,42 C52,39 54,37 57,36Z', P.goldC, { w: 1.6 });
-      s += ceye(43, 72, 3.8, -1, IRIS.cyan, { slit: true, glow: '#22E6FF' }) + ceye(57, 72, 3.8, 1, IRIS.cyan, { slit: true, glow: '#22E6FF' });
-      s += '<path d="M44,80 L47,82 L50,80 L53,82 L56,80" fill="none" stroke="#22E6FF" stroke-width="1.2"/>';
-    }
+    const S = pal.shell || (t === 3 ? P.abyss : P.water), F = pal.face || { b: '#BFF0FF', s: '#5FA0FF', h: '#FFFFFF' }, IR = pal.iris || IRIS.cyan;
+    let s = '', g = '';
+    s += shadowE(50, 92, t === 1 ? 26 : 34);
+    s += sparkle(10, 24, 3.4, '#22E6FF') + sparkle(90, 20, 3) + sparkle(50, 5, 2.6, '#FF2FB3');
+    // legs: angular, splayed
+    const legs = t === 1 ? [[32, 74, 22, 80, 18, 90], [36, 78, 30, 86, 28, 92], [68, 74, 78, 80, 82, 90], [64, 78, 70, 86, 72, 92]]
+      : [[28, 72, 16, 78, 10, 90], [32, 76, 22, 84, 18, 93], [37, 79, 32, 88, 30, 95], [72, 72, 84, 78, 90, 90], [68, 76, 78, 84, 82, 93], [63, 79, 68, 88, 70, 95]];
+    legs.forEach(a => { g += tube('M' + a[0] + ',' + a[1] + ' L' + a[2] + ',' + a[3] + ' L' + a[4] + ',' + a[5], 3.4, S, { cap: 'round' }); });
+    // arms and claws raised high
+    const ck = t === 1 ? 1.25 : t === 2 ? 1.55 : 1.8;
+    g += tube(t === 1 ? 'M34,64 C26,62 22,54 24,46' : 'M30,62 C20,60 14,50 16,40', 4, S) + tube(t === 1 ? 'M66,64 C74,62 78,54 76,46' : 'M70,62 C80,60 86,50 84,40', 4, S);
+    g += pincer(t === 1 ? 24 : 16, t === 1 ? 44 : 37, ck, -1, -18, S) + pincer(t === 1 ? 76 : 84, t === 1 ? 44 : 37, ck, 1, -18, S);
+    // eye stalks
+    g += tube('M44,52 L41,40', 2.6, S) + tube('M56,52 L59,40', 2.6, S);
+    g += part('M34,38 C34,31 47,31 47,38 C47,45 34,45 34,38Z', F, { w: 2.2, sx: -1, sy: -1.2 }) + part('M53,38 C53,31 66,31 66,38 C66,45 53,45 53,38Z', F, { w: 2.2, sx: -1, sy: -1.2 });
+    g += feye(41, 38.4, 3.6, -1, IR, { noBrow: true, glow: t === 3 ? '#22E6FF' : null }) + feye(59, 38.4, 3.6, 1, IR, { noBrow: true, glow: t === 3 ? '#22E6FF' : null });
+    g += '<path d="M34,32.6 L46.6,35.4 M66,32.6 L53.4,35.4" stroke="' + OUT + '" stroke-width="2.2" stroke-linecap="round"/>';
+    // carapace: wide angular shell with points
+    const shell = t === 1 ? 'M26,66 C24,56 34,48 50,48 C66,48 76,56 74,66 L68,74 C60,79 40,79 32,74Z'
+      : 'M18,64 L24,54 C30,48 40,45 50,45 C60,45 70,48 76,54 L82,64 L74,74 C64,80 36,80 26,74Z';
+    g += part(shell, S, { w: 2.8, inner: ln(t === 1 ? 'M32,62 C38,54 62,54 68,62' : 'M26,62 C34,52 66,52 74,62', '#9AE6FF', 1.4) + ln('M50,50 L50,74', '#22E6FF', 1, ' opacity="0.6"') });
+    if (t >= 2) [[22, 60, 12, 54], [30, 50, 24, 40], [70, 50, 76, 40], [78, 60, 88, 54]].forEach(([x, y, tx, ty]) => { g += part('M' + (x - 3) + ',' + (y + 2) + ' L' + tx + ',' + ty + ' L' + (x + 3) + ',' + (y - 1) + 'Z', t === 3 ? P.crystal : F, { w: 1.4, sx: -0.8, sy: -1 }); });
+    if (t === 3) g += part('M34,70 L50,64 L66,70 L62,75 L50,71 L38,75Z', P.goldC, { w: 1.8 });
+    // crescent moon emblem
+    g += part('M55,52 C48,52 44,57 45,63 C46,68 51,70 55,69 C50,67 48.5,63 49.5,59 C50.5,55.5 52.5,53.5 55,52Z', t === 1 ? P.gold : P.goldC, { w: 1.6 });
+    // mouth: small fangs
+    g += '<path d="M46,76 L48,78.6 L50,76.4 L52,78.6 L54,76" fill="none" stroke="' + OUT + '" stroke-width="1.3" stroke-linejoin="round"/>';
+    if (t === 3) g += energy('M4,80 C14,72 22,80 30,72', '#22E6FF', 1.2) + energy('M96,80 C86,72 78,80 70,72', '#22E6FF', 1.2);
+    s += t === 1 ? sc(g, 50, 66, 0.92) : g;
     return s;
   }
 
+  // Storm lineage: Voltjay, a thunder jay diving right with blade wings.
   function voltjay() {
-    let s = shadowE(50, 92, 22);
-    s += part('M70,18 L60,34 L66,34 L56,52 L74,30 L67,30 L76,18Z', P.cyan, { w: 1.6 }) + part('M24,60 L18,72 L23,72 L16,86 L30,68 L24,68 L30,60Z', P.gold, { w: 1.6 });
-    const wing = 'M44,50 C34,36 18,30 3,34 C8,38 8,42 6,46 C12,46 14,50 12,54 C18,54 20,58 18,62 C26,60 32,62 36,66 C40,60 44,56 44,50Z';
-    s += part(wing, P.storm, { w: 2.4, inner: ln('M40,52 C32,44 20,40 8,40', '#B4A8FF', 1) }) + part(mir(wing), P.storm, { w: 2.4, inner: ln('M60,52 C68,44 80,40 92,40', '#B4A8FF', 1) });
-    s += part(blob(20, 36, 12, 5, 6, 2.4, 3.3), P.cloud, { w: 1.8 }) + part(blob(80, 36, 12, 5, 6, 2.4, 3.3), P.cloud, { w: 1.8 });
-    s += part('M43,74 L38,92 L46,82 L50,94 L54,82 L62,92 L57,74Z', P.gold, { w: 2 });
-    s += part('M40,60 C38,46 44,38 50,38 C56,38 62,46 60,60 C58,72 54,78 50,80 C46,78 42,72 40,60Z', P.storm, { w: 2.6, inner: ln('M45,60 L50,66 L55,60', '#22E6FF', 1.2) });
-    s += part(lock(48, 24, 40, 8, 5, 2), P.storm) + part(lock(52, 24, 60, 8, 5, -2), P.storm) + part(lock(50, 23, 50, 5, 5, 0), P.storm);
-    s += part('M41,36 C41,26 45,21 50,21 C55,21 59,26 59,36 C59,42 55,47 50,47 C45,47 41,42 41,36Z', P.storm, { sx: -2, sy: -2.4 });
-    s += part('M46,37.5 L54,37.5 L50,48Z', P.gold, { w: 1.6 });
-    s += ceye(45.6, 32.5, 3.4, -1, IRIS.cyan, { slit: true, glow: '#22E6FF' }) + ceye(54.4, 32.5, 3.4, 1, IRIS.cyan, { slit: true, glow: '#22E6FF' });
+    let s = shadowE(52, 92, 22);
+    s += sparkle(12, 70, 3, '#22E6FF') + sparkle(90, 84, 2.6) + sparkle(50, 6, 3, '#FF2FB3');
+    s += part('M24,8 L16,26 L22,26 L12,46 L32,22 L25,22 L32,8Z', P.cyan, { w: 1.6 });
+    // far wing
+    s += part('M52,46 C46,30 36,18 20,10 C26,18 26,22 22,26 C30,26 32,30 28,34 C36,34 38,38 36,44Z', { b: '#5A47C8', s: '#2A1F7A', h: '#9C8CFF' }, { w: 2.2 });
+    // tail feathers: lightning blades
+    s += part('M30,62 L8,74 L20,72 L6,86 L26,74 L22,82 L38,68Z', P.gold, { w: 2 });
+    // body
+    s += part('M28,62 C30,50 42,42 56,42 C66,42 74,48 74,56 C74,64 64,70 50,70 C40,70 30,68 28,62Z', P.storm, { w: 2.6, inner: '<path d="M44,66 C52,70 64,66 70,58 C66,64 56,66 46,64Z" fill="#B4A8FF"/>' + ln('M40,60 L48,54 L46,62 L56,56', '#22E6FF', 1.2) });
+    // near wing, swept
+    s += part('M50,50 C44,36 46,22 58,10 C58,18 62,20 66,20 C62,26 64,30 70,30 C64,34 66,38 72,40 C64,44 60,48 58,54Z', P.storm, { w: 2.4, inner: ln('M54,48 C52,36 54,24 60,16', '#B4A8FF', 1) + ln('M58,50 C60,42 64,36 68,34', '#22E6FF', 0.9) });
+    // talons
+    s += tube('M46,68 L44,78', 3, P.gold) + tube('M56,68 L58,78', 3, P.gold);
+    s += '<path d="M40,80 L44,78 L46,82 M54,82 L58,78 L62,80" fill="none" stroke="' + OUT + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+    // head, crest and beak
+    s += part(lock(72, 40, 64, 24, 5, 2), P.storm) + part(lock(76, 39, 74, 22, 4.6, 0), P.storm) + part(lock(78, 40, 84, 26, 4, -2), P.cyan, { w: 1.6 });
+    s += part('M66,46 C66,38 72,34 79,35 C85,36 88,40 88,45 C88,50 84,53 78,53 C71,53 66,51 66,46Z', P.storm, { sx: -2, sy: -2.4 });
+    s += part('M86,42 L97,46 L86,49Z', P.gold, { w: 1.6 });
+    s += part('M70,46 C72,50 80,52 86,49 L84,52 C78,55 71,53 70,46Z', { b: '#FFFFFF', s: '#C9C3FF' }, { w: 1.2 });
+    s += feye(78.6, 42.6, 3.6, 1, IRIS.cyan, { glow: '#22E6FF' });
+    s += energy('M60,90 C70,84 80,92 92,86', '#22E6FF', 1);
     return s;
   }
+  // Moon lineage: Lunahare, a sleek moon hare mid-leap with a glowing moon orb.
   function lunahare() {
     let s = shadowE(50, 92, 22);
-    s += sparkle(14, 20, 3.4) + sparkle(86, 30, 3, '#22E6FF') + sparkle(86, 80, 2.4, '#FF2FB3');
-    s += '<circle cx="50" cy="60" r="36" fill="#D9D2FF" opacity="0.28"/><circle cx="50" cy="60" r="36" fill="none" stroke="#FFC93C" stroke-width="1.4" stroke-dasharray="2 4"/>';
-    s += part(lock(44, 30, 32, 2, 10, 3), P.moon, { inner: '<path d="' + lock(43, 29, 33.5, 6, 4.5, 2.6) + '" fill="' + P.moonIn.b + '"/>' });
-    s += part(lock(56, 30, 70, 4, 10, -3), P.moon, { inner: '<path d="' + lock(57, 29, 68.5, 8, 4.5, -2.6) + '" fill="' + P.moonIn.b + '"/>' });
-    s += tube('M36,84 L32,90', 7, P.moon) + tube('M64,84 L68,90', 7, P.moon);
-    s += part('M31,72 C29,56 40,48 50,48 C60,48 71,56 69,72 C67,84 59,88 50,88 C41,88 33,84 31,72Z', P.moon, { w: 2.6 });
-    s += part(blob(50, 54, 11, 5, 8, 2, 0.2), { b: '#FFFFFF', s: '#C9C3FF' }, { w: 1.6 });
-    s += '<circle cx="50" cy="69" r="11" fill="#FFF0A8" opacity="0.5"/>';
-    s += part('M50,59 A10,10 0 1 1 49.9,59Z', { b: '#FFF5C8', s: '#FFC93C', h: '#FFFFFF' }, { w: 2, inner: '<circle cx="46" cy="66" r="2" fill="#F0C060"/><circle cx="53" cy="72" r="1.5" fill="#F0C060"/>' });
-    s += part('M38,72 C36,66 40,62 44,64 C46,68 44,72 40,74Z', P.moon, { w: 1.8 }) + part(mir('M38,72 C36,66 40,62 44,64 C46,68 44,72 40,74Z'), P.moon, { w: 1.8 });
-    s += part('M36,42 C36,30 44,26 50,26 C56,26 64,30 64,42 C64,52 58,58 50,58 C42,58 36,52 36,42Z', P.moon, { sx: -2, sy: -2.4 });
-    s += part('M53,29 C48,29 45.5,32 46,35.5 C46.5,38.5 49.5,40 53,39 C49.5,38 48.5,35.5 49,33.5 C49.5,31.5 51,30 53,29Z', P.gold, { w: 1.2 });
-    s += ceye(44.2, 43.5, 4.1, -1, IRIS.violet, { brow: '#7C6FE0' }) + ceye(55.8, 43.5, 4.1, 1, IRIS.violet, { brow: '#7C6FE0' });
-    s += '<path d="M49,50 L51,50 L50,51.4Z" fill="#FF6FB8"/>' + ln('M47.5,53 Q50,54.5 52.5,53', OUT, 1);
-    s += '<path d="M39,48 L42,49 L39,50.2Z M61,48 L58,49 L61,50.2Z" fill="#FF2FB3"/>';
+    s += sparkle(12, 20, 3.4) + sparkle(90, 28, 3, '#22E6FF') + sparkle(88, 82, 2.4, '#FF2FB3');
+    s += '<circle cx="30" cy="34" r="16" fill="#FFF0A8" opacity="0.25"/>';
+    s += part('M30,18 A16,16 0 1 1 29.9,18Z', { b: '#FFF5C8', s: '#FFC93C', h: '#FFFFFF' }, { w: 2, inner: '<circle cx="25" cy="30" r="2.6" fill="#F0C060"/><circle cx="34" cy="40" r="2" fill="#F0C060"/><circle cx="36" cy="27" r="1.4" fill="#F0C060"/>' });
+    // far legs
+    s += tube('M36,70 C30,76 22,78 14,78', 4.4, { b: '#B8AEF0', s: '#7C6FE0' }) + tube('M62,64 C68,70 72,74 78,74', 3.6, { b: '#B8AEF0', s: '#7C6FE0' });
+    // body stretched in a leap
+    s += part('M26,66 C26,56 38,50 52,50 C62,50 70,54 70,60 C70,66 62,72 50,72 C38,72 26,72 26,66Z', P.moon, { w: 2.6, inner: '<path d="M34,68 C44,72 58,70 66,62 C62,70 52,72 40,71Z" fill="#C9C3FF"/>' });
+    s += part(blob(22, 62, 6, 5, 6, 1.6, 0), { b: '#FFFFFF', s: '#C9C3FF' }, { w: 1.6 });
+    // near legs
+    s += tube('M40,70 C34,78 26,82 16,84', 5, P.moon) + tube('M64,62 C70,68 76,70 84,70', 4.2, P.moon);
+    // scarf ribbon
+    s += part('M62,50 C56,46 46,46 40,40 C46,52 54,54 60,56Z', P.mag, { w: 1.6 });
+    // head with swept ears
+    s += part(lock(70, 38, 50, 20, 8, -4), P.moon, { inner: '<path d="' + lock(69, 37, 52.5, 22.5, 3.4, -3.4) + '" fill="' + P.moonIn.b + '"/>' });
+    s += part(lock(74, 36, 60, 14, 7, -4), P.moon, { inner: '<path d="' + lock(73.5, 35, 61.5, 17, 3, -3) + '" fill="' + P.moonIn.b + '"/>' });
+    s += part('M64,46 C64,38 70,34 77,35 C83,36 88,41 89,46 C89,50 85,53 79,53 C71,53 64,52 64,46Z', P.moon, { sx: -2, sy: -2.4 });
+    s += '<path d="M88,46 L89.4,47 L87.6,47.6Z" fill="#FF6FB8"/>' + ln('M83,50.5 L88,50', OUT, 0.9);
+    s += part('M76,36 C72,36 70.5,38.5 71,41 C71.5,43 73.5,44 76,43.5 C73.5,42.5 73,41 73.3,39.6 C73.6,38 74.6,36.8 76,36Z', P.gold, { w: 1 });
+    s += feye(79.6, 43, 3.6, 1, IRIS.violet, { brow: '#7C6FE0' });
+    s += energy('M6,52 C14,48 18,56 26,52', '#FFC93C', 1) + energy('M70,88 C78,84 86,90 94,86', '#22E6FF', 1);
     return s;
   }
 
@@ -615,246 +594,54 @@
     return uriCache[key];
   }
 
-  // ---------- heroines ----------
-  const SKIN = {
-    vivi: { b: '#FFE2CF', s: '#F2A4A2', h: '#FFF5EE' }, mizore: { b: '#FFE8DA', s: '#ECA8B6', h: '#FFF7F2' }, nyx: { b: '#FAE8EE', s: '#D0A2CC', h: '#FFFFFF' },
-    tomoe: { b: '#ECB892', s: '#C97C7E', h: '#F8D4B8' }, aoi: { b: '#F4CBA8', s: '#D88D90', h: '#FFE4CC' }, hana: { b: '#FFD9C2', s: '#EE9C9A', h: '#FFEEE2' }
+  // ---------- heroines: illustrated portraits ----------
+  // Images come from src/assets/heroines/<id>.png|jpg|webp, embedded by tools/build.js as SB.HERO_IMG[id] (data URI).
+  // HERO_CROP is the one table to retune when new or full-size files arrive: fx, fy = face centre in % of the image's
+  // width and height, fw = face width in % of the image width. Every crop is computed from these, so any resolution
+  // and any aspect ratio works. If an image ever fails to embed, the box shows only her colour glow (no figure, no text).
+  // Crops: 'full' = whole figure (contained), 'tall' = figure filling the box (head kept), 'bust' = head and
+  // shoulders, 'face' = face close-up for small chips.
+  const HERO_CROP = {
+    vivi:   { fx: 46, fy: 16.5, fw: 12.5 },
+    mizore: { fx: 48, fy: 12.5, fw: 12.5 },
+    nyx:    { fx: 49, fy: 13.5, fw: 12 },
+    tomoe:  { fx: 47, fy: 13.5, fw: 12 }
   };
-  const HAIR = {
-    vivi: { b: '#FF3D7F', s: '#A8126A', h: '#FFB0CF' }, mizore: { b: '#2A3A9A', s: '#141A5A', h: '#6F9BFF' }, nyx: { b: '#F4F6FF', s: '#A9AEEA', h: '#FFFFFF', r: '#22E6FF' },
-    tomoe: { b: '#1F6A7A', s: '#0E2A4A', h: '#4FF0B8' }, aoi: { b: '#3A3FB0', s: '#1C1C6A', h: '#8C9CFF' }, hana: { b: '#FF6A6A', s: '#C8266E', h: '#FFC0B0' }
+  // zoom = image width / box size (smaller side); top = where the face centre sits, as % of the box height
+  const CROPS = { face: { k: 62, top: 50 }, bust: { k: 36, top: 34 } };
+  // signature colours: [main, accent]
+  const HERO_COL = {
+    vivi: ['#FF2E63', '#FFC93C'], mizore: ['#22E6FF', '#2F8CFF'], nyx: ['#9C5BFF', '#FF2FB3'],
+    tomoe: ['#2FE08A', '#FFD54A']
   };
-  const HIRIS = {
-    vivi: { b: '#FFB020', s: '#C8246E', h: '#FFF07A' }, mizore: { b: '#22D6FF', s: '#2433B8', h: '#C8FFFF' }, nyx: { b: '#FF2FB3', s: '#5A0F7A', h: '#FFC0EC' },
-    tomoe: { b: '#3FD46B', s: '#0E5A5A', h: '#D2FF8A' }, aoi: { b: '#1FC8C0', s: '#1A3A8A', h: '#B8FFF4' }, hana: { b: '#FFA020', s: '#C8306A', h: '#FFE680' }
-  };
-  const FACE = 'M68,98 C68,72 83,60 100,60 C117,60 132,72 132,98 C132,118 127,133 118,145 C112,153 106,158 100,159 C94,158 88,153 82,145 C73,133 68,118 68,98Z';
-  const FACE_LONG = 'M68,98 C68,72 83,60 100,60 C117,60 132,72 132,98 C132,120 127,136 118,149 C112,157 106,163 100,164 C94,163 88,157 82,149 C73,136 68,120 68,98Z';
-
-  // heroine eye in local units, side -1 = viewer's left
-  function heye(cx, cy, side, iris, mood, o) {
-    o = o || {};
-    const k = o.k || 14;
-    let g = '<g transform="translate(' + cx + ' ' + cy + ') scale(' + f1(k * side) + ' ' + k + ')">';
-    const closed = (mood === 'win' && side === 1) || (mood === 'hurt' && side === 1);
-    if (closed) {
-      if (mood === 'win') g += '<path d="M-1,0.2 Q0.1,-0.75 1.15,0.05" fill="none" stroke="' + OUT + '" stroke-width="0.28" stroke-linecap="round"/><path d="M1.05,0.05 L1.5,-0.3 M0.9,-0.25 L1.25,-0.6" stroke="' + OUT + '" stroke-width="0.18" stroke-linecap="round"/>';
-      else g += '<path d="M-1,-0.4 L1,0.08 L-0.9,0.52" fill="none" stroke="' + OUT + '" stroke-width="0.28" stroke-linecap="round" stroke-linejoin="round"/>';
-      return g + '</g>';
+  const HERO_IDS = (SB.HERO_ORDER || ['vivi', 'mizore', 'nyx', 'tomoe']).filter(id => HERO_COL[id]);
+  const heroName = id => ((SB.HEROINES && SB.HEROINES[id]) || {}).name || id;
+  function heroImage(id) { const m = SB.HERO_IMG || {}; return m[id] || null; }
+  function heroCrop(id) { return HERO_CROP[id] || HERO_CROP.vivi; }
+  function portraitHTML(id, mood, crop) {
+    if (!HERO_COL[id]) id = 'vivi';
+    mood = /^(idle|cut|hurt|win)$/.test(mood) ? mood : 'idle';
+    crop = /^(full|tall|bust|face)$/.test(crop) ? crop : 'bust';
+    const img = heroImage(id), cr = heroCrop(id), col = HERO_COL[id];
+    const vars = '--hc:' + col[0] + ';--ha:' + col[1] + ';--x:' + cr.fx + '%;--y:' + cr.fy + '%';
+    let inner = '';
+    if (img && (crop === 'full' || crop === 'tall')) {
+      inner = '<img class="hp-img" src="' + img + '" alt="" draggable="false" decoding="async" style="object-position:' + cr.fx + '% ' + (crop === 'full' ? '100%' : Math.max(0, cr.fy - 12) + '%') + '">';
+    } else if (img) {
+      const c = CROPS[crop], z = f1(c.k / cr.fw * 10) / 10;
+      inner = '<img class="hp-img hp-zoom" src="' + img + '" alt="" draggable="false" decoding="async" style="--z:' + z + ';--t:' + c.top + '%">';
     }
-    const id = '§h' + (pn++);
-    const lidY = mood === 'cut' ? -0.8 : mood === 'hurt' ? -0.45 : o.sleepy ? -0.38 : -0.74;
-    const sc = 'M-1,-0.05 C-0.7,' + f1(lidY + 0.1) + ' 0.4,' + f1(lidY - 0.15) + ' 1.1,' + f1(lidY + 0.25) + ' C1.15,0.25 0.8,0.74 0.1,0.8 C-0.55,0.8 -0.95,0.45 -1,-0.05Z';
-    g += '<defs><clipPath id="' + id + '"><path d="' + sc + '"/></clipPath></defs>';
-    g += '<path d="' + sc + '" fill="#FFFFFF"/>';
-    g += '<g clip-path="url(#' + id + ')">';
-    const ir = mood === 'cut' ? 0.44 : 0.6, iry = mood === 'cut' ? 0.62 : 0.82, icx = 0.05;
-    g += '<ellipse cx="' + icx + '" cy="0.1" rx="' + ir + '" ry="' + iry + '" fill="' + iris.b + '" stroke="' + OUT + '" stroke-width="0.07"/>';
-    g += '<ellipse cx="' + icx + '" cy="' + f1(0.1 - iry * 0.42) + '" rx="' + f1(ir * 0.98) + '" ry="' + f1(iry * 0.6) + '" fill="' + iris.s + '"/>';
-    g += '<ellipse cx="' + icx + '" cy="' + f1(0.1 + iry * 0.52) + '" rx="' + f1(ir * 0.72) + '" ry="' + f1(iry * 0.3) + '" fill="' + iris.h + '"/>';
-    g += '<ellipse cx="' + icx + '" cy="0.12" rx="' + f1(ir * 0.36) + '" ry="' + f1(iry * 0.46) + '" fill="' + OUT + '"/>';
-    g += '<path d="M-1.2,-1 L1.3,-1 L1.3,' + f1(lidY + 0.48) + ' C0.5,' + f1(lidY + 0.08) + ' -0.5,' + f1(lidY + 0.18) + ' -1.2,' + f1(lidY + 0.58) + 'Z" fill="#6A5BD0" opacity="0.38"/>';
-    g += '<ellipse cx="-0.22" cy="-0.2" rx="0.22" ry="0.28" fill="#FFFFFF"/><circle cx="0.36" cy="0.44" r="0.1" fill="#FFFFFF"/><circle cx="0.2" cy="-0.28" r="0.06" fill="#FFFFFF"/>';
-    g += '</g>';
-    const lc = o.lash || OUT;
-    g += '<path d="M-1.1,0.02 C-0.74,' + f1(lidY + 0.0) + ' 0.4,' + f1(lidY - 0.26) + ' 1.18,' + f1(lidY + 0.2) + ' L1.56,' + f1(lidY - 0.08) + ' L1.38,' + f1(lidY + 0.3) + ' L1.6,' + f1(lidY + 0.34) + ' L1.3,' + f1(lidY + 0.5) + ' C0.5,' + f1(lidY + 0.06) + ' -0.6,' + f1(lidY + 0.2) + ' -1.1,0.02Z" fill="' + lc + '"/>';
-    g += '<path d="M-0.5,0.76 C0,0.86 0.6,0.78 1.02,0.42" fill="none" stroke="' + lc + '" stroke-width="0.13" stroke-linecap="round"/>';
-    return g + '</g>';
+    return '<span class="hp hp-' + crop + ' hp-m-' + mood + ' hero-' + id + (img ? '' : ' hp-noimg') + '" style="' + vars + '" role="img" aria-label="' + esc(heroName(id)) + '">' + inner + '</span>';
   }
-  function brows(mood, col, o) {
-    o = o || {};
-    const y = o.y || 93;
-    const sets = {
-      idle: ['M70,' + (y + 1) + ' Q80,' + (y - 5) + ' 93,' + (y - 1), 'M107,' + (y - 1) + ' Q120,' + (y - 5) + ' 130,' + (y + 1)],
-      cut: ['M70,' + (y - 6) + ' L94,' + (y + 4), 'M106,' + (y + 4) + ' L130,' + (y - 6)],
-      hurt: ['M70,' + (y + 2) + ' Q82,' + (y - 1) + ' 94,' + (y - 7), 'M106,' + (y - 7) + ' Q118,' + (y - 1) + ' 130,' + (y + 2)],
-      win: ['M70,' + y + ' Q81,' + (y - 8) + ' 93,' + (y - 3), 'M107,' + (y - 3) + ' Q119,' + (y - 8) + ' 130,' + y]
-    }[mood] || [];
-    return sets.map(d => '<path d="' + d + '" fill="none" stroke="' + OUT + '" stroke-width="4.6" stroke-linecap="round"/><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round"/>').join('');
-  }
-  function mouth(mood) {
-    if (mood === 'cut') return '<path d="M86,133 Q100,130 114,133 Q111,153 100,155 Q89,153 86,133Z" fill="#5A0F3A" stroke="' + OUT + '" stroke-width="2.2" stroke-linejoin="round"/><path d="M88,134.5 Q100,132 112,134.5 L111,138 Q100,136 89,138Z" fill="#FFFFFF"/><path d="M92,149 Q100,144 108,149 Q100,154 92,149Z" fill="#FF6F9A"/>';
-    if (mood === 'hurt') return '<path d="M88,137 Q100,133 112,138 L111,144 Q100,141 89,144Z" fill="#FFFFFF" stroke="' + OUT + '" stroke-width="2" stroke-linejoin="round"/><path d="M89,140.5 L111,140.5 M95,135.5 L95,143 M100,135 L100,142 M105,135.5 L105,142.6" stroke="' + OUT + '" stroke-width="0.9"/>';
-    if (mood === 'win') return '<path d="M88,134 Q100,138 112,133 Q109,148 100,149 Q91,148 88,134Z" fill="#7A1A4A" stroke="' + OUT + '" stroke-width="2" stroke-linejoin="round"/><path d="M89,134.6 Q100,138 111,133.8 L110,137.4 Q100,140.6 90,137.6Z" fill="#FFFFFF"/><path d="M94,145 Q100,141.5 106,145 Q100,148.5 94,145Z" fill="#FF7FA6"/>';
-    return '<path d="M91,139 Q100,142.5 110,136.5" fill="none" stroke="' + OUT + '" stroke-width="2.2" stroke-linecap="round"/><path d="M110,136.5 L112.4,135" stroke="' + OUT + '" stroke-width="1.6" stroke-linecap="round"/>';
-  }
-  const SHINE = (y, col, op) => '<path d="M72,' + (y + 8) + ' L78,' + (y + 2) + ' L82,' + (y + 9) + ' L88,' + y + ' L93,' + (y + 8) + ' L99,' + (y - 1) + ' L104,' + (y + 7) + ' L110,' + y + ' L114,' + (y + 8) + ' L120,' + (y + 3) + ' L126,' + (y + 10) + ' L124,' + (y + 14) + ' L116,' + (y + 12) + ' L110,' + (y + 17) + ' L104,' + (y + 10) + ' L99,' + (y + 15) + ' L93,' + (y + 12) + ' L88,' + (y + 16) + ' L82,' + (y + 12) + ' L76,' + (y + 16) + 'Z" fill="' + col + '" opacity="' + (op || 0.85) + '"/>';
-  const front = (fr, Hh, extra, shineY) => part(fr, Hh, { w: 3, sx: -4, sy: -5, inner: SHINE(shineY || 64, Hh.h, 0.85) + (extra || '') });
-  // one function per heroine: { back, body, front, acc, fr (fringe path for the cast shadow), brow }
-  const HERO = {
-    vivi(m) {
-      const Hh = HAIR.vivi;
-      const back = part('M100,38 C146,36 170,70 166,118 C164,150 178,190 190,236 C176,246 154,240 144,228 C150,206 146,176 138,156 L62,156 C54,176 50,206 56,228 C46,240 24,246 10,236 C22,190 36,150 34,118 C30,70 54,40 100,38Z', Hh, { w: 3, sx: -5, sy: -4, inner: ln('M40,120 C42,170 30,200 22,226 M160,120 C158,170 170,200 178,226', Hh.s, 2) })
-        + part('M10,236 C2,214 14,196 30,200 C22,212 22,224 30,232Z', Hh, { w: 2.6 }) + part(mir('M10,236 C2,214 14,196 30,200 C22,212 22,224 30,232Z', 100), Hh, { w: 2.6 });
-      const coat = { b: '#23277A', s: '#12134A', h: '#5A63E0', r: '#FF2FB3' };
-      let body = part('M24,262 C26,218 46,198 88,188 L112,188 C154,198 174,218 176,262Z', coat, { w: 3, sx: -5, sy: -4 });
-      body += part('M84,188 L100,232 L116,188 L110,186 L100,214 L90,186Z', { b: '#FFFFFF', s: '#C9C3FF' }, { w: 2.2 });
-      body += part('M88,188 L72,198 L86,262 L100,232Z', { b: '#2E3290', s: '#16185A', h: '#7A83FF' }, { w: 2.4, inner: ln('M88,190 L74,199 L86,258', GOLD, 2.6) });
-      body += part(mir('M88,188 L72,198 L86,262 L100,232Z', 100), { b: '#2E3290', s: '#16185A', h: '#7A83FF' }, { w: 2.4, inner: ln('M112,190 L126,199 L114,258', GOLD, 2.6) });
-      body += part('M90,194 L100,200 L110,194 L112,206 L100,202 L88,206Z', { b: '#FF2F6E', s: '#A8126A', h: '#FFB0CF' }, { w: 2 });
-      body += part(starPts(100, 202, 5, 2.2, 5), P.gold, { w: 1.2 });
-      body += '<path d="M66,218 C64,213 70,210 72,214 C74,210 80,213 78,218 L72,224Z" fill="#FF2F6E" stroke="' + OUT + '" stroke-width="1.6"/>';
-      body += '<path d="M134,212 C130,218 128,222 132,224 C134,225 135,224 136,222 L135,228 L139,228 L138,222 C139,224 140,225 142,224 C146,222 144,218 140,212 C138,210 136,210 134,212Z" fill="' + GOLD + '" stroke="' + OUT + '" stroke-width="1.4"/>';
-      body += part('M30,236 C36,214 48,202 62,198 L58,214 C46,218 38,228 34,242Z', P.gold, { w: 2 }) + part(mir('M30,236 C36,214 48,202 62,198 L58,214 C46,218 38,228 34,242Z', 100), P.gold, { w: 2 });
-      const fr = fringe(44, [[140, 120], [131, 94], [125, 106], [117, 84], [110, 103], [101, 80], [93, 101], [86, 82], [79, 99], [73, 86], [67, 104], [61, 120]], 4);
-      let fh = part(lock(70, 84, 54, 172, 22, -9), Hh) + part(lock(130, 84, 146, 172, 22, 9), Hh);
-      fh += part('M54,170 C46,180 52,192 62,188 C56,184 56,178 60,174Z', Hh, { w: 2 }) + part(mir('M54,170 C46,180 52,192 62,188 C56,184 56,178 60,174Z', 100), Hh, { w: 2 });
-      fh += front(fr, Hh, '', 60);
-      let acc = '<g transform="rotate(-12 100 52)">';
-      acc += part('M54,60 C54,50 146,50 146,60 C146,69 54,69 54,60Z', { b: '#2A1458', s: '#140A33', h: '#6A4BD8' }, { w: 2.6 });
-      acc += part('M72,58 L74,22 C74,16 126,16 126,22 L128,58 C114,62 86,62 72,58Z', { b: '#2A1458', s: '#140A33', h: '#6A4BD8' }, { w: 2.8 });
-      acc += part('M73,44 C90,48 110,48 127,44 L127.6,54 C110,58 90,58 72.6,54Z', { b: '#FF2F6E', s: '#A8126A', h: '#FFB0CF' }, { w: 2 });
-      acc += part(starPts(100, 50, 6, 2.6, 4, -Math.PI / 2), P.goldC, { w: 1.4 });
-      [[62, 64, 'aries'], [82, 67, 'leo'], [118, 67, 'sagittarius'], [138, 64, 'pisces']].forEach(([x, y, gl]) => {
-        acc += ln('M' + x + ',' + y + ' L' + x + ',' + (y + 8) + '', GOLD, 1.2) + '<circle cx="' + x + '" cy="' + (y + 13) + '" r="5.2" fill="' + GOLD + '" stroke="' + OUT + '" stroke-width="1.6"/><path transform="translate(' + (x - 3.6) + ' ' + (y + 9.4) + ') scale(0.3)" d="' + GLYPH[gl] + '" fill="none" stroke="#3B1D7A" stroke-width="3.4" stroke-linecap="round"/>';
-      });
-      acc += '<path d="M118,24 C120,32 120,38 118,44" stroke="#6A4BD8" stroke-width="3" fill="none" opacity="0.7"/></g>';
-      return { back, body, front: fh, acc, fr, brow: Hh.s };
-    },
-    mizore(m) {
-      const Hh = HAIR.mizore;
-      const back = part('M100,40 C146,38 168,70 164,110 C162,132 170,152 164,176 L152,166 L148,182 L136,168 L64,168 L52,182 L48,166 L36,176 C30,152 38,132 36,110 C32,70 54,42 100,40Z', Hh, { w: 3, sx: -5, sy: -4 });
-      const card = { b: '#A496FF', s: '#5E4CC8', h: '#E0DAFF', r: '#22E6FF' };
-      let body = part('M86,186 L114,186 L116,262 L84,262Z', { b: '#1C1E5E', s: '#0E0F3A', h: '#3F44B0' }, { w: 2.4, inner: ln('M88,226 L92,218 L96,232 L100,210 L104,236 L108,220 L112,228', '#22E6FF', 2) });
-      body += part('M14,262 C16,212 40,192 86,186 L94,262Z', card, { w: 3, sx: -5, sy: -4, inner: ln('M30,232 L80,226 M24,248 L84,244', card.s, 1.4, ' stroke-dasharray="3 3"') });
-      body += part(mir('M14,262 C16,212 40,192 86,186 L94,262Z', 100), card, { w: 3, sx: -5, sy: -4, inner: ln('M170,232 L120,226 M176,248 L116,244', card.s, 1.4, ' stroke-dasharray="3 3"') });
-      body += part('M70,190 C80,184 88,186 92,192 L86,224 C78,214 72,204 70,190Z', { b: '#C4BAFF', s: '#7C6FE0', h: '#FFFFFF' }, { w: 2.2 }) + part(mir('M70,190 C80,184 88,186 92,192 L86,224 C78,214 72,204 70,190Z', 100), { b: '#C4BAFF', s: '#7C6FE0', h: '#FFFFFF' }, { w: 2.2 });
-      body += '<circle cx="90" cy="236" r="3" fill="' + GOLD + '" stroke="' + OUT + '" stroke-width="1.4"/><circle cx="90" cy="252" r="3" fill="' + GOLD + '" stroke="' + OUT + '" stroke-width="1.4"/>';
-      const fr = fringe(44, [[138, 118], [133, 98], [126, 106], [119, 86], [111, 105], [103, 84], [95, 104], [87, 86], [79, 104], [71, 92], [62, 118]], -3);
-      let fh = part(lock(68, 84, 60, 164, 22, -5), Hh) + part(lock(132, 84, 142, 156, 20, 6), Hh);
-      fh += front(fr, Hh, '', 60);
-      fh += part(lock(128, 84, 134, 158, 9, 3), { b: '#22E6FF', s: '#1E7BFF', h: '#CFFFFF' });
-      const hp = { b: '#F4F6FF', s: '#A9AEEA', h: '#FFFFFF', r: '#22E6FF' };
-      let acc = tube('M60,100 C56,40 144,40 140,100', 6, { b: '#3B1D7A', s: '#23116A', h: '#8C7BFF' });
-      acc += part('M48,94 C48,84 56,80 64,82 L66,118 C58,120 48,114 48,104Z', hp, { w: 2.6, inner: '<path d="M54,90 L60,90 L60,112 L54,110Z" fill="#FF2FB3"/>' });
-      acc += part(mir('M48,94 C48,84 56,80 64,82 L66,118 C58,120 48,114 48,104Z', 100), hp, { w: 2.6, inner: '<path d="M146,90 L140,90 L140,112 L146,110Z" fill="#FF2FB3"/>' });
-      acc += tube('M58,114 C62,132 74,140 86,140', 2.4, { b: '#3B1D7A', s: '#23116A', h: '#8C7BFF' }) + '<ellipse cx="88" cy="140" rx="4.4" ry="3.4" fill="#22E6FF" stroke="' + OUT + '" stroke-width="1.8"/>';
-      return { back, body, front: fh, acc, fr, brow: Hh.s, sleepy: m === 'idle' };
-    },
-    nyx(m) {
-      const Hh = HAIR.nyx;
-      let back = '<g transform="rotate(-28 150 120)">' + part('M150,10 C196,40 200,120 160,176 C178,120 172,60 150,10Z', { b: '#E8FFFF', s: '#7FD8FF', h: '#FFFFFF', r: '#22E6FF' }, { w: 2.6 }) + tube('M158,176 L150,236', 7, { b: '#2A1458', s: '#140A33', h: '#8C7BFF' }) + part('M146,170 L170,170 L168,182 L148,182Z', P.goldC, { w: 2 }) + '</g>';
-      back += part('M100,38 C146,36 164,72 162,116 C160,160 172,200 168,238 L152,224 L150,246 L134,226 L120,250 L110,210 L90,210 L80,250 L66,226 L50,246 L48,224 L32,238 C28,200 40,160 38,116 C36,72 54,40 100,38Z', Hh, { w: 3, sx: -5, sy: -4 });
-      const suit = { b: '#1A1840', s: '#0C0A22', h: '#4F4AB8', r: '#22E6FF' };
-      let body = part('M22,262 C24,218 46,200 84,190 L116,190 C154,200 176,218 178,262Z', suit, { w: 3, sx: -5, sy: -4, inner: ln('M60,204 L80,262 M140,204 L120,262', '#22E6FF', 1.6) + ln('M100,206 L100,262', '#FF2FB3', 1.2) });
-      const over = part('M86,172 L114,172 L118,200 C108,206 92,206 82,200Z', suit, { w: 2.6, inner: ln('M86,188 L114,188', '#22E6FF', 1.4) });
-      body += part('M26,236 C30,214 46,204 62,200 L66,214 C50,218 40,228 34,246Z', { b: '#3B3A8A', s: '#1A1850', h: '#8C7BFF' }, { w: 2.2 }) + part(mir('M26,236 C30,214 46,204 62,200 L66,214 C50,218 40,228 34,246Z', 100), { b: '#3B3A8A', s: '#1A1850', h: '#8C7BFF' }, { w: 2.2 });
-      body += '<circle cx="100" cy="222" r="7" fill="#0B0F2E" stroke="' + GOLD + '" stroke-width="2.6"/><circle cx="100" cy="222" r="9.6" fill="none" stroke="' + OUT + '" stroke-width="1.4"/>';
-      const fr = fringe(42, [[138, 120], [133, 100], [127, 110], [121, 84], [115, 108], [107, 86], [100, 106], [93, 86], [86, 108], [79, 86], [72, 104], [62, 120]], 0);
-      let fh = part(lock(68, 86, 58, 182, 18, -4), Hh) + part(lock(132, 86, 142, 182, 18, 4), Hh) + part(lock(74, 90, 70, 150, 10, -2), Hh);
-      fh += front(fr, Hh, '', 58);
-      let acc = '<circle cx="63" cy="126" r="3.4" fill="#0B0F2E" stroke="' + GOLD + '" stroke-width="1.8"/>';
-      return { back, body, front: fh, acc, fr, over, brow: '#9AA0E6' };
-    },
-    tomoe(m) {
-      const Hh = HAIR.tomoe;
-      let back = part('M112,46 C150,30 174,46 172,70 C170,96 182,132 196,170 C180,176 164,168 156,150 C160,118 150,84 128,66Z', Hh, { w: 3, sx: -4, sy: -4 });
-      back += part('M100,42 C138,40 156,68 154,104 C152,126 158,146 150,162 L142,154 L136,166 L64,166 L58,154 L50,162 C42,146 48,126 46,104 C44,68 62,44 100,42Z', Hh, { w: 3, sx: -5, sy: -4 });
-      back += part('M114,38 C122,30 134,32 136,40 C130,42 124,44 118,46Z', P.goldC, { w: 2 });
-      const haori = { b: '#2FA65E', s: '#16605A', h: '#9CFFB0', r: '#E6FF7A' };
-      const armor = { b: '#2C3478', s: '#151A48', h: '#7A86FF', r: '#FFC93C' };
-      let body = part('M60,192 L140,192 L146,262 L54,262Z', armor, { w: 2.6, inner: ln('M60,214 L140,214 M58,236 L142,236', GOLD, 2.4) + ln('M100,194 L100,262', '#22E6FF', 1.2) });
-      body += part('M18,262 C20,216 40,196 76,188 L90,262Z', haori, { w: 3, sx: -5, sy: -4, inner: '<path d="M30,226 L40,216 L50,226Z M44,244 L54,234 L64,244Z M26,252 L34,244 L42,252Z" fill="none" stroke="' + GOLD + '" stroke-width="1.4"/>' });
-      body += part(mir('M18,262 C20,216 40,196 76,188 L90,262Z', 100), haori, { w: 3, sx: -5, sy: -4, inner: '<path d="M170,226 L160,216 L150,226Z M156,244 L146,234 L136,244Z M174,252 L166,244 L158,252Z" fill="none" stroke="' + GOLD + '" stroke-width="1.4"/>' });
-      body += part('M76,188 L90,262 L84,262 L70,190Z', P.gold, { w: 1.8 }) + part(mir('M76,188 L90,262 L84,262 L70,190Z', 100), P.gold, { w: 1.8 });
-      body += part('M22,214 C30,200 48,194 64,196 L66,212 C50,212 36,218 28,228Z', armor, { w: 2.2, inner: ln('M26,220 C36,208 50,204 64,204', GOLD, 1.4) });
-      body += part(mir('M22,214 C30,200 48,194 64,196 L66,212 C50,212 36,218 28,228Z', 100), armor, { w: 2.2, inner: ln('M174,220 C164,208 150,204 136,204', GOLD, 1.4) });
-      body += tube('M70,206 C90,214 110,214 130,206', 3, { b: '#FFFFFF', s: '#C9C3FF', h: '#FFFFFF' });
-      const fr = fringe(44, [[138, 114], [131, 94], [125, 98], [117, 80], [110, 90], [103, 72], [96, 98], [88, 84], [81, 108], [74, 92], [62, 116]], 4);
-      let fh = part(lock(68, 86, 62, 154, 15, -4), Hh) + part(lock(134, 84, 138, 146, 12, 3), Hh);
-      fh += front(fr, Hh, '', 60);
-      let acc = '<path d="M110,100 L126,136" stroke="' + OUT + '" stroke-width="3.6" stroke-linecap="round"/><path d="M110,100 L126,136" stroke="#E86A86" stroke-width="2" stroke-linecap="round"/><path d="M112,108 L118,105 M116,118 L122,115 M120,128 L126,125" stroke="#E86A86" stroke-width="1.4"/>';
-      return { back, body, front: fh, acc, fr, brow: '#2A6A7A', narrow: true, long: true };
-    },
-    aoi(m) {
-      const Hh = HAIR.aoi;
-      let back = part(blob(100, 40, 22, 16, 9, 4, 0.2), Hh, { w: 3 });
-      back += tube('M116,26 L132,16', 3, { b: GOLD, s: GOLDSH, h: GOLDHI });
-      back += part('M100,44 C142,42 160,70 158,104 C156,122 162,138 156,154 L146,146 L142,160 L130,150 L70,150 L58,160 L54,146 L44,154 C38,138 44,122 42,104 C40,70 58,46 100,44Z', Hh, { w: 3, sx: -5, sy: -4 });
-      const coat = { b: '#FFFFFF', s: '#B8B0F0', h: '#FFFFFF' };
-      const jacket = { b: '#FFD23C', s: '#F07A2A', h: '#FFF3A0', r: '#22E6FF' };
-      let body = part('M80,188 L120,188 L124,262 L76,262Z', coat, { w: 2.4, inner: ln('M100,200 L100,262', '#C9C3FF', 1.6) });
-      body += part('M84,186 L100,214 L116,186 L110,184 L100,202 L90,184Z', { b: '#2F8CFF', s: '#2433B8', h: '#9AE6FF' }, { w: 2 });
-      body += part('M16,262 C18,214 40,196 80,188 L86,262Z', jacket, { w: 3, sx: -5, sy: -4, inner: '<path d="M22,236 L84,232 L84,240 L21,244Z" fill="#22E6FF"/><path d="M22,238 L84,234" stroke="#FFFFFF" stroke-width="1"/>' });
-      body += part(mir('M16,262 C18,214 40,196 80,188 L86,262Z', 100), jacket, { w: 3, sx: -5, sy: -4, inner: '<path d="M178,236 L116,232 L116,240 L179,244Z" fill="#22E6FF"/><path d="M178,238 L116,234" stroke="#FFFFFF" stroke-width="1"/>' });
-      body += part('M66,190 C74,182 84,182 88,190 L84,212 C76,206 70,200 66,190Z', jacket, { w: 2 }) + part(mir('M66,190 C74,182 84,182 88,190 L84,212 C76,206 70,200 66,190Z', 100), jacket, { w: 2 });
-      body += part('M132,214 L144,214 L144,232 L132,232Z', { b: '#22E6FF', s: '#1E7BFF', h: '#CFFFFF' }, { w: 1.8, inner: '<path d="M134,226 L137,220 L140,228 L142,222" stroke="#FFFFFF" stroke-width="1.2" fill="none"/>' });
-      const fr = fringe(46, [[136, 116], [129, 96], [121, 102], [113, 84], [105, 100], [97, 82], [89, 98], [81, 86], [73, 102], [64, 116]], 3);
-      let fh = part(lock(70, 86, 66, 148, 13, -4), Hh) + part(lock(132, 86, 136, 144, 13, 4), Hh);
-      fh += front(fr, Hh, '', 62) + part(lock(118, 50, 142, 40, 7, -2), Hh);
-      let acc = '<g fill="none" stroke="' + OUT + '" stroke-width="4.4"><rect x="66" y="100" width="31" height="24" rx="6"/><rect x="103" y="100" width="31" height="24" rx="6"/><path d="M97,108 L103,108"/></g>';
-      acc += '<g fill="#BFF8FF" fill-opacity="0.2" stroke="' + GOLD + '" stroke-width="2"><rect x="66" y="100" width="31" height="24" rx="6"/><rect x="103" y="100" width="31" height="24" rx="6"/><path d="M97,108 L103,108"/></g>';
-      acc += '<path d="M70,120 L82,103 M76,122 L88,105" stroke="#FFFFFF" stroke-width="2" opacity="0.7"/><path d="M107,120 L119,103" stroke="#FFFFFF" stroke-width="2" opacity="0.7"/>';
-      return { back, body, front: fh, acc, fr, brow: Hh.s };
-    },
-    hana(m) {
-      const Hh = HAIR.hana;
-      let back = part(blob(100, 90, 50, 52, 13, 8, 0.3, true), Hh, { w: 3, sx: -5, sy: -4 });
-      const robe = { b: '#D42A7A', s: '#8A1460', h: '#FF8AC4', r: '#FFC93C' };
-      let body = part('M18,262 C20,216 42,196 84,188 L116,188 C158,196 180,216 182,262Z', robe, { w: 3, sx: -5, sy: -4 });
-      body += part('M84,186 L100,230 L116,186 L124,190 L100,250 L76,190Z', { b: '#FFEACB', s: '#F59AA4', h: '#FFFFFF' }, { w: 2.2 });
-      body += part('M76,190 L100,250 L94,262 L66,196Z', { b: '#3B1D7A', s: '#1E0F4A', h: '#8C7BFF' }, { w: 2 }) + part(mir('M76,190 L100,250 L94,262 L66,196Z', 100), { b: '#3B1D7A', s: '#1E0F4A', h: '#8C7BFF' }, { w: 2 });
-      body += tube('M28,224 C60,206 120,250 172,226', 4, P.gold) + tube('M30,248 C70,236 130,214 170,248', 4, P.gold);
-      body += '<path d="M146,236 L150,228 L154,236 L162,238 L154,242 L150,250 L146,242 L138,238Z" fill="#22E6FF" stroke="' + OUT + '" stroke-width="1.4"/>';
-      const fr = fringe(44, [[138, 114], [133, 92], [125, 100], [118, 78], [110, 98], [102, 76], [94, 98], [86, 78], [78, 98], [70, 88], [62, 114]], 3);
-      let fh = part(lock(70, 88, 56, 128, 15, -4), Hh) + part(lock(130, 88, 146, 126, 15, 4), Hh) + part(lock(96, 46, 82, 24, 12, -3), Hh) + part(lock(106, 46, 122, 22, 12, 3), Hh);
-      fh += front(fr, Hh, '', 58);
-      let acc = tube('M62,82 C72,66 128,66 138,82', 5, { b: '#3B1D7A', s: '#23116A', h: '#8C7BFF' });
-      acc += part('M68,72 C68,61 92,61 92,72 C92,81 68,81 68,72Z', P.goldC, { w: 2.4, inner: '<ellipse cx="80" cy="71" rx="8" ry="5.4" fill="#22E6FF"/><path d="M74,70 L81,65" stroke="#FFFFFF" stroke-width="1.6"/>' });
-      acc += part('M108,72 C108,61 132,61 132,72 C132,81 108,81 108,72Z', P.goldC, { w: 2.4, inner: '<ellipse cx="120" cy="71" rx="8" ry="5.4" fill="#22E6FF"/><path d="M114,70 L121,65" stroke="#FFFFFF" stroke-width="1.6"/>' });
-      acc += '<path d="M124,134 L132,130 L130,136 L136,136" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/><path d="M124,134 L132,130" stroke="#FFC93C" stroke-width="1.2"/>';
-      return { back, body, front: fh, acc, fr, brow: Hh.s };
-    }
-  };
-  const HERO_EL = { vivi: 'fire', mizore: 'water', nyx: 'air', tomoe: 'earth', aoi: 'air', hana: 'fire' };
-  const EL_LIGHT = { fire: '#FFB36B', water: '#9AF0FF', air: '#FFFFFF', earth: '#C8FF8A', moon: '#FFF6D0' };
-  function aura(mood, el) {
-    const c = (SB.ELEMENTS[el] || {}).color || C.magenta, lc = EL_LIGHT[el] || '#FFFFFF';
-    let s = '';
-    if (mood === 'cut') {
-      s += '<path d="' + starPts(100, 118, 150, 70, 18, -1.2) + '" fill="' + (el === 'air' ? '#22E6FF' : c) + '"/>';
-      s += '<path d="' + starPts(100, 118, 120, 62, 18, -1.05) + '" fill="' + lc + '"/>';
-      s += '<path d="' + starPts(100, 118, 92, 54, 18, -1.2) + '" fill="' + (el === 'air' ? '#FF2FB3' : c) + '"/>';
-      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2 + 0.1; s += '<path d="M' + f1(100 + Math.cos(a) * 96) + ',' + f1(118 + Math.sin(a) * 96) + ' L' + f1(100 + Math.cos(a) * 170) + ',' + f1(118 + Math.sin(a) * 170) + '" stroke="#FFFFFF" stroke-width="' + (i % 3 ? 1.4 : 3) + '"/>'; }
-    } else if (mood === 'win') {
-      s += '<path d="' + starPts(100, 110, 140, 64, 14, -1.57) + '" fill="' + GOLD + '"/><path d="' + starPts(100, 110, 104, 56, 14, -1.35) + '" fill="' + GOLDHI + '"/>';
-      s += '<circle cx="100" cy="110" r="58" fill="#FF2FB3" opacity="0.9"/><circle cx="100" cy="110" r="58" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="3 5"/>';
-    }
-    return s;
-  }
-  function portraitTpl(id, mood) {
-    if (!HERO[id]) id = 'vivi';
-    if (!/^(idle|cut|hurt|win)$/.test(mood)) mood = 'idle';
-    const key = 'h:' + id + ':' + mood;
-    if (tplCache[key]) return tplCache[key];
-    pn = 0;
-    const L = HERO[id](mood), sk = SKIN[id], ir = HIRIS[id];
-    const tilt = { idle: 0, cut: -6, hurt: 6, win: 3 }[mood];
-    let s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260">';
-    s += aura(mood, HERO_EL[id]);
-    const HT = 'translate(0 6) rotate(' + tilt + ' 100 170) translate(100 160) scale(1.1) translate(-100 -160)';
-    s += '<g transform="' + HT + '">' + L.back + '</g>';
-    s += L.body;
-    s += '<g transform="' + HT + '">';
-    s += part('M89,144 L89,180 C94,186 106,186 111,180 L111,144Z', sk, { w: 2.6, inner: '<path d="M86,146 C92,166 108,166 114,146 L114,172 C106,178 94,178 86,172Z" fill="' + sk.s + '"/>' });
-    s += part('M68,98 C60,96 58,110 63,119 C65,123 69,123 71,121Z', sk, { w: 2.4 }) + part(mir('M68,98 C60,96 58,110 63,119 C65,123 69,123 71,121Z', 100), sk, { w: 2.4 });
-    s += part(L.long ? FACE_LONG : FACE, sk, { w: 3, sx: -5, sy: -2, noHi: true, inner: '<path d="' + L.fr + '" transform="translate(1 6)" fill="' + sk.s + '"/>' });
-    s += '<ellipse cx="77" cy="128" rx="9" ry="4.6" fill="#FF6F9A" opacity="' + (mood === 'win' ? 0.5 : 0.28) + '"/><ellipse cx="123" cy="128" rx="9" ry="4.6" fill="#FF6F9A" opacity="' + (mood === 'win' ? 0.5 : 0.28) + '"/>';
-    if (mood === 'win' || mood === 'hurt') s += '<path d="M71,126 L75,131 M76,125 L80,130 M120,125 L124,130 M125,126 L129,131" stroke="#E0457A" stroke-width="1.3" stroke-linecap="round"/>';
-    const ek = L.narrow ? 12.6 : 14, ey = L.narrow ? 113 : 112;
-    s += heye(82.5, ey, -1, ir, mood, { k: ek, sleepy: L.sleepy }) + heye(117.5, ey, 1, ir, mood, { k: ek, sleepy: L.sleepy });
-    s += '<path d="M100,119 L97.4,125.5 L100.8,126.4" fill="none" stroke="' + sk.s + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
-    s += mouth(mood);
-    if (mood === 'hurt') s += '<path d="M136,100 C140,106 140,112 136,114 C132,112 132,106 136,100Z" fill="#BFF8FF" stroke="' + OUT + '" stroke-width="1.4"/>';
-    s += L.front;
-    s += brows(mood, L.brow || OUT, { y: L.narrow ? 95 : 93 });
-    s += L.acc;
-    if (mood === 'cut') s += '<path d="M46,74 L60,82 M42,94 L57,96 M154,82 L140,88 M158,98 L143,100" stroke="' + OUT + '" stroke-width="3.4" stroke-linecap="round"/><path d="M46,74 L60,82 M42,94 L57,96 M154,82 L140,88 M158,98 L143,100" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/>';
-    s += '</g>';
-    if (L.over) s += L.over;
-    if (mood === 'win') s += sparkle(28, 40, 8) + sparkle(172, 60, 6, '#22E6FF') + sparkle(160, 22, 4, '#FF2FB3');
-    s += '</svg>';
-    return (tplCache[key] = s);
+  function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
+  // Draw a heroine into a canvas box (used by the cut-in): same bust geometry as the CSS crop.
+  function drawPortrait(g, imgEl, id, crop, dw, dh) {
+    const iw = imgEl.naturalWidth || imgEl.width, ih = imgEl.naturalHeight || imgEl.height;
+    if (!iw || !ih) return false;
+    const cr = heroCrop(id), c = CROPS[crop] || CROPS.bust;
+    const W = (c.k / cr.fw) * Math.min(dw, dh), H = W * ih / iw;
+    g.drawImage(imgEl, dw * 0.5 - cr.fx / 100 * W, dh * c.top / 100 - cr.fy / 100 * H, W, H);
+    return true;
   }
 
   // ---------- icons (viewBox 0 0 24 24) ----------
@@ -1081,7 +868,16 @@
       const tr = (def.traits || []).map(traitLabel).join(' · ');
       const sky = (SB.battle && opts.mars && def.textMars) ? def.textMars : def.text;
       h += '<div class="c-sub"><span data-fit data-fit-lines="1" data-fit-min="11" data-fit-max="12">' + SB.util.esc(sub) + '</span></div>';
-      h += '<div class="c-text"><span data-fit data-fit-lines="4" data-fit-min="11" data-fit-max="13">' + (tr ? '<b>' + SB.util.esc(tr) + '</b> ' : '') + SB.util.esc(sky || '') + '</span></div>';
+      // trait names in bold: where the rules text names a trait ("Resound: ..."), that word is bolded in place;
+      // traits the text does not name go in front (the text used to repeat them: "Resound Resound: ...")
+      const skyT = String(sky || '');
+      let body = SB.util.esc(skyT); const front = [];
+      (def.traits || []).map(traitLabel).forEach(t => {
+        const e = SB.util.esc(t), i = body.toLowerCase().indexOf(e.toLowerCase() + ':');
+        if (i >= 0) body = body.slice(0, i) + '<b>' + body.slice(i, i + e.length) + '</b>' + body.slice(i + e.length); else front.push(e);
+      });
+      if (front.length) body = '<b>' + front.join(' · ') + '</b> ' + body;
+      h += '<div class="c-text"><span data-fit data-fit-lines="4" data-fit-min="11" data-fit-max="13">' + body + '</span></div>';
     }
     h += '<div class="c-prev" hidden><b></b><i></i></div><div class="c-hold" hidden><span>HOLD</span></div>';
     el.innerHTML = h;
@@ -1097,7 +893,7 @@
   }
   function scheduleFit(el) {
     const run = () => { if (el.isConnected) fitCard(el); };
-    if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(run);
+    if (typeof Promise !== 'undefined') Promise.resolve().then(run);
     if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) document.fonts.ready.then(run);
   }
   function fitCard(el) { if (SB.fitText) el.querySelectorAll('[data-fit]').forEach(n => SB.fitText(n)); }
@@ -1148,8 +944,16 @@
     fitCard,
     creatureSVG(cardId) { const d = typeof cardId === 'object' && cardId ? (cardId.cardId ? getDef(cardId.cardId) : cardId) : getDef(cardId); return uniq(creatureTpl(d)); },
     creatureURI(cardId) { return creatureURI(typeof cardId === 'object' && cardId ? (cardId.cardId ? getDef(cardId.cardId) : cardId) : getDef(cardId)); },
-    portrait(heroId, mood) { return uniq(portraitTpl(heroId, mood)); },
-    portraitURI(heroId, mood) { const k = 'pu:' + heroId + ':' + mood; return uriCache[k] || (uriCache[k] = dataURI(uniq(portraitTpl(heroId, mood)))); },
+    // portrait(id, mood, crop): HTML string of the heroine's illustrated portrait filling its box.
+    // mood: idle | cut | hurt | win (a light grade). crop: full | tall | bust (default) | face.
+    portrait(heroId, mood, crop) { return portraitHTML(heroId, mood, crop); },
+    // the raw image (data URI) of a heroine, or null if it isn't embedded
+    portraitURI(heroId) { return heroImage(heroId); },
+    drawPortrait,
+    hasPortrait(heroId) { return !!heroImage(heroId); },
+    heroColor(heroId) { return (HERO_COL[heroId] || HERO_COL.vivi).slice(); },
+    heroIds: HERO_IDS,
+    HERO_CROP,
     cardBack() { return uniq(backTpl()); },
     icon(name) { return '<svg class="sb-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">' + iconBody(name) + '</svg>'; },
     logo() { return uniq(logoTpl()); },

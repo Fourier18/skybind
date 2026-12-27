@@ -4,7 +4,7 @@
 import { createRequire } from 'module';
 import fs from 'fs';
 import crypto from 'crypto';
-import { launch, overflowCheck, sleep } from '/mnt/project-files/skybind/src/tools/chrome-lib.mjs';
+import { launch, overflowCheck, textClipCheck, sleep } from '/mnt/project-files/skybind/src/tools/chrome-lib.mjs';
 const SHOTS = '/mnt/project-files/skybind/src/tools/g-shots/';
 const URL = 'file:///mnt/project-files/skybind/src/dist/index.html';
 const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
@@ -21,7 +21,7 @@ const report = [];
 const b = await launch();
 for (const [W, H] of sizes) {
   const tag = W + 'x' + H;
-  const res = { size: tag, checks: [], overflow: [], pageErrors: [], consoleErrors: [], requests: [] };
+  const res = { size: tag, checks: [], overflow: [], clips: [], pageErrors: [], consoleErrors: [], requests: [] };
   const check = (name, ok, info) => res.checks.push((ok ? 'PASS ' : 'FAIL ') + name + (info ? ' | ' + info : ''));
   const page = await b.newPage();
   await page.emulate({ viewport: { width: W, height: H, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, userAgent: UA });
@@ -64,7 +64,7 @@ for (const [W, H] of sizes) {
   });
   await page.goto(URL, { waitUntil: 'load', timeout: 60000 });
   await page.evaluate(() => document.fonts && document.fonts.ready);
-  const shot = async (name, wait = 400) => { await sleep(wait); await page.evaluate(() => SB.fitAll()); await sleep(80); const off = await overflowCheck(page); if (off.length) res.overflow.push({ screen: name, off }); await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' }); };
+  const shot = async (name, wait = 400) => { await sleep(wait); const clips = await textClipCheck(page); if (clips.length) res.clips.push({ screen: name, clips }); const off = await overflowCheck(page); if (off.length) res.overflow.push({ screen: name, off }); await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' }); };
   const click = async (sel) => { const el = await page.$(sel); if (!el) throw new Error('missing ' + sel); await el.click(); await sleep(150); };
   const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.textContent : null; }, sel);
   const live = () => page.evaluate(() => JSON.parse(localStorage.getItem('skybind.weather.live.v1') || 'null'));
@@ -84,7 +84,7 @@ for (const [W, H] of sizes) {
     check('credit text', /^Live weather: MET Norway \(CC BY 4\.0\) · \d{1,2}:\d{2}.* · Testville, IL, US/.test(credit || ''), credit);
     check('picker hidden while live', !(await page.$('[data-id=w-rain]')));
     check('manual set refused while live', !(await page.evaluate(() => SB.weather.set(SB.meta.today(), 'heat'))));
-    check('MET request used 2 decimals, no extra params', res.requests.some(r => /^api\.met\.no\/weatherapi\/locationforecast\/2\.0\/compact\?lat=40\.80&lon=-74\.20$/.test(r)), res.requests.filter(r => r.startsWith('api.met.no'))[0]);
+    check('MET request used 2 decimals, no extra params', res.requests.some(r => /^api\.met\.no\/weatherapi\/locationforecast\/2\.0\/compact\?lat=39\.80&lon=-89\.60$/.test(r)), res.requests.filter(r => r.startsWith('api.met.no'))[0]);
     // 2. returning home inside 3 h uses the cache
     const n1 = metCount();
     await click('[data-id=settings]'); await click('.hdr .back'); await sleep(400);
@@ -167,3 +167,6 @@ for (const [W, H] of sizes) {
 }
 await b.close();
 console.log(JSON.stringify(report, null, 1));
+const nClips = report.reduce((a, r) => a + (r.clips || []).reduce((x, c) => x + c.clips.length, 0), 0);
+console.error('text clips: ' + nClips);
+if (nClips) process.exitCode = 1;

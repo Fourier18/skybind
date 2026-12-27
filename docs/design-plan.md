@@ -1,12 +1,12 @@
 # Skybind: design plan
 
-Updated 26 Dec 2026. The living version is the Claude Doc "Skybind: design plan".
+Updated 27 Dec 2026. The living version is the Claude Doc "Skybind: design plan".
 
 ## Summary
 
-Skybind is a fast anime creature card battler that runs on the real sky. You catch every card yourself on short expeditions, merge copies on the Observatory board to evolve them, and fight with a 20-card deck led by an adult heroine. The real Sun, Moon and planets, computed on the phone, change what roams, what costs less and how fights play each day. Your local weather changes catching and expeditions, never ranked fights.
+Skybind is a fast anime creature card battler that runs on the real sky. You catch every card yourself on short expeditions, merge copies on the Observatory board to evolve them, and fight with a 20-card deck led by one of the game’s four adult heroines. The real Sun, Moon and planets, computed on the phone, change what roams, what costs less and how fights play each day. Your local weather changes catching and expeditions, never ranked fights.
 
-The first playable build is one HTML page that runs in an Android phone’s browser, built from plain JavaScript modules with no engine and no server. It covers the sky engine and sky events, live weather, 4 lineages with 3 tiers each plus their Drift forms, the merge board, expeditions against computer opponents, and the daily sky card. Ranked play, the pass and the shop come later. One critic reviewed the first draft; what changed is listed near the end, followed by Joshua’s decisions and additions after the review and the items planned for later builds. Build 1 (v0.1.0) is playable and pushed to the main branch of Fourier18/skybind.
+The first playable build is one HTML page that runs in an Android phone’s browser, built from plain JavaScript modules with no engine and no server. It covers the sky engine and sky events, live weather, 4 lineages with 3 tiers each plus their Drift forms, the merge board, expeditions against computer opponents, and the daily sky card. Ranked play, the pass and the shop come later. One critic reviewed the first draft; what changed is listed near the end, followed by Joshua’s decisions and additions after the review and the items planned for later builds. Build 1 (v0.1.0) is playable and pushed to the main branch of Fourier18/skybind. v0.2.0 is the rebuild after Joshua’s play notes: four illustrated heroines, a bright anime restyle, four music clips, the sky and weather on from the first expedition, and every sky effect explained where it acts; its changes are listed near the end.
 
 What carries over from the earlier research and from Jarlight:
 
@@ -149,6 +149,15 @@ The card frame shows its element’s colour and icon, and an attack with the edg
 | Mars retrograde (12 Jan to 2 Apr 2027) | Strike tactics turn defensive: Skyfall Shard gives +3 guard to one of your creatures, Meteor Lance heals your leader 4, Flare Nova gives +2 guard to each of your creatures. Finishers are not Strikes |
 | Eclipse day and other sky events | See Sky events: eclipses halve Drift merge costs, festivals and conjunctions add element power |
 
+Every one of these is on from the first expedition. In the first expedition only, the sky’s and the weather’s power boosts help the player’s side and never the wild creatures or the rival; cost discounts, draws and the other effects apply as usual. The panels and the sky sheet say so (“your side only, first expedition”). The training fight before it still runs with no sky and no weather.
+
+### Making the sky readable (v0.2.0)
+
+- **Today’s sky panels:** on Home and at the start of an expedition, a panel lists every effect active today, grouped as In every fight, On the expedition, What you catch and The other planets, each with its numbers and who it helps, then a line of good picks: which elements gain today and how many cards in the player’s deck gain from it.
+- **Sky sheet in fights:** the sky line under the top bar opens a sheet with every effect in the fight and its numbers; the turn clock pauses while it is open.
+- **Card sky chips:** a card in the hand shows the power and cost it lands with today, with a small chip naming the sky or weather cause; the card detail lists each reason.
+- **Result lines:** after a fight and on the expedition results, one line says what the sky did for the player’s cards on that run (and any extra damage the foes got from it), or that today’s boosts didn’t touch them, with a pointer to Today’s sky effects.
+
 ### Local weather (expeditions only, never ranked)
 
 | Weather | Effect in expedition fights and roaming |
@@ -157,20 +166,20 @@ The card frame shows its element’s colour and icon, and an attack with the edg
 | Wind, Storm | Air creatures +1 power; storms bring Voltjay |
 | Heat, Clear sun | Fire creatures +1 power; fire roams more |
 | Fog, still cold, Clouds | Earth creatures +1 power; earth roams more |
-| Mild (the default) | Nothing favoured |
+| Mild (the default) | Calm air: both sides open with 1 extra card |
 
 ### Heroines and the Finisher
 
-The player’s leader is a heroine. Every point of damage the player deals, and every point her leader takes, fills her Finisher meter (10 to fill), so the side that is behind charges too. When full, her portrait in the bottom bar glows; tapping it during the player’s plays queues the Finisher, and it fires at the start of the Clash. The cut-in plays in the band that holds the hand and the bottom bar, about 180 px tall across the full width: her portrait slashes across with speed lines and the move’s name. At the same moment the sky canvas behind the board flashes her element’s colour and the board shakes. The board itself is never covered. The rival’s Finisher plays the same way in the top bar. The computer uses its Finisher when the meter is full and it would shatter at least one creature or deal 4 or more to the leader.
+The game has exactly four heroines, Vivi, Mizore, Nyx and Tomoe, and every role in it belongs to one of them (Joshua’s decision, 27 Dec). The player’s leader is a heroine. Every point of damage the player deals, and every point her leader takes, fills her Finisher meter (10 to fill), so the side that is behind charges too. When full, her portrait in the bottom bar glows; tapping it during the player’s plays queues the Finisher, and it fires at the start of the Clash. The cut-in plays in the band that holds the hand and the bottom bar, about 180 px tall across the full width: her portrait slashes across with speed lines and the move’s name. At the same moment the sky canvas behind the board flashes her element’s colour and the board shakes. The board itself is never covered. The rival’s Finisher plays the same way in the top bar. The computer uses its Finisher when the meter is full and it would shatter at least one creature or deal 4 or more to the leader.
 
-| Heroine | Playable | Finisher |
-| --- | --- | --- |
-| Vivi Arclight, 25, astrologer-showwoman | From the start | Grand Reading: 3 damage to every enemy creature and 4 to the enemy leader |
-| Mizore Kanda, 26, night radio DJ | After the third expedition | Midnight Broadcast: heal 5 and draw 2 |
-| Nyx Calder, 30, eclipse hunter | Rival, enemy leader | Umbra Cut: 6 damage to one creature |
-| Tomoe Saeki, 34, ranked champion | Boss at the end of the daily expedition | Last Light: 4 damage to the enemy leader |
-| Dr. Aoi Fujisaki, 33, observatory director | Guide on the sky card | None |
-| Hana Kirishima, 29, merge forge keeper | Runs the Observatory board | None |
+| Heroine | Element | Playable | Other roles | Finisher |
+| --- | --- | --- | --- | --- |
+| Vivi Arclight, 25, astrologer-showwoman | Fire | The player’s leader from the start | Reads the day’s sky on Home in her showwoman voice (a description of the game’s day, never advice) | Grand Reading: 3 damage to every enemy creature and 4 to the enemy leader |
+| Mizore Kanda, 26, night radio DJ | Water | Second leader, after the third expedition | The radio voice in the top bar, the tutorial guide, and host of the Observatory merge board from her radio booth in the dome, with the first-merge celebration | Midnight Broadcast: heal 5 and draw 2 |
+| Nyx Calder, 30, eclipse hunter | Air | Rival, enemy leader | | Umbra Cut: 6 damage to one creature |
+| Tomoe Saeki, 34, ranked champion | Earth | Boss at the end of the daily expedition | | Last Light: 4 damage to the enemy leader |
+
+Home shows the current leader large with the whole troupe of four beside her. The leader buttons on the Deck screen come from the heroine data (who is playable and after how many expeditions), so adding or retuning a leader is one edit.
 
 ### Catching: the Bind card
 
@@ -225,7 +234,7 @@ Tactics come from the Observatory’s starter set and from Star shrines on exped
 
 ### Starter deck
 
-Dr. Aoi lends 12 Observatory projections, 3 tier 1 creatures of each lineage, with a translucent frame and 1 less power. They can’t be merged, released or kept, and every caught creature that goes into the deck replaces one, so the deck becomes the player’s own. The deck’s other 8 cards are tactics, which are star charts from the Observatory and the shrines, not caught creatures. The first daily expedition is seeded to offer two Ramsparks, so the first merge lands in session 1, free, with Hana’s burst.
+The Observatory lends 12 of its projections, 3 tier 1 creatures of each lineage, with a translucent frame and 1 less power. They can’t be merged, released or kept, and every caught creature that goes into the deck replaces one, so the deck becomes the player’s own. The deck’s other 8 cards are tactics, which are star charts from the Observatory and the shrines, not caught creatures. The first daily expedition is seeded to offer two Ramsparks, so the first merge lands in session 1, free, celebrated on air by Mizore from her booth with a burst.
 
 ## Expeditions
 
@@ -257,7 +266,7 @@ When the player’s leader falls, the bot replays the fight 40 times from the mo
 
 ## The Observatory: merge board and deck
 
-- **The board:** a 4 by 5 grid of the player’s caught cards, with room to grow. Hana Kirishima runs it.
+- **The board:** a 4 by 5 grid of the player’s caught cards, with room to grow. Mizore Kanda hosts it from her radio booth in the dome: her chip above the board explains merging, and the first merge gets her on-air celebration.
 - **Merging:** tap one card, and every card it can merge with lights up. Tap a partner, and a preview panel shows the result, its numbers and the Skyglass cost. Confirm, and the two cards spin together into the new one with a burst. Cost: tier 1 to 2, 40 Skyglass; tier 2 to 3, 150; Drift, 250 (half on eclipse days).
 - **Drift hint:** a tier 2 card shows its two sigils in gold when Season-true or Star-true, and a line under the board says which half is missing for each lineage’s Drift form and the dates the sky next gives it.
 - **Deck:** a 20-card deck screen with the collection below. Tap to swap. Loaners show their stamp. Copy deck code and Battle a friend’s deck sit here too.
@@ -273,7 +282,9 @@ The home screen is the sky card, full width, drawn as a night sky over the Obser
 - today’s roaming lineage and the Starlight discount, with a link to Today’s odds
 - the countdown to the next sky change, the streak and the Sky Bounty
 - today’s live weather with its source and credit, or the one-tap picker where it can’t load
-- Dr. Aoi’s one-line reading of the sky, describing the game’s day, never advice
+- the current leader large, with the troupe of four heroines beside her
+- the Today’s sky effects panel (see Making the sky readable)
+- Vivi’s one-line reading of the sky, in her showwoman voice, describing the game’s day, never advice
 - buttons: Daily expedition, Free expedition, Observatory, Deck, Sky Album, Settings
 
 **Share line:** a Copy button puts “Skybind · 26 Dec · Moon in Leo, among the stars of Cancer · waning gibbous · rain · 3 kept · 4 bound” on the clipboard (the Claude viewer refuses the share sheet). If the clipboard is refused, the line appears selected in a read-only box with “Press and hold to copy”. The line fills in after the daily expedition.
@@ -282,10 +293,10 @@ The home screen is the sky card, full width, drawn as a night sky over the Obser
 
 - First launch skips the home screen: Mizore’s radio voice line in one speech box (“Signal’s live. A wild Ramspark, right outside the dome!”) and straight into a wild fight with one Ramspark.
 - A glowing hand shows: tap the Bullmoss card, tap a lane, tap Clash. One clash, earth against fire with no edge, takes the Ramspark to 1 guard. The Bind card lights and the hand points at it.
-- The catch lands in under 60 seconds with a gold burst and “Bound!”. This first fight can’t be lost, and weather and sky effects stay off.
+- The catch lands in under 60 seconds with a gold burst and “Bound!”. This training fight can’t be lost, and weather and sky effects stay off in it; they start with the first expedition.
 - Then the home screen opens on the sky card with the Daily expedition button pulsing.
 
-**After the first minute, one new idea per fight**, each brought in by one line from Mizore’s radio in the top bar: fight 2, elements and Hold; fight 3, the Dawn limit; the first rival, the Finisher; the first merge, the board; expedition 2, the sky banner and the turn clock; the first tier 2, the Drift hint. Sky effects stay off in expedition 1.
+**After the first minute, one new idea per fight**, each brought in by one line from Mizore’s radio in the top bar: fight 2, elements and Hold; fight 3, the Dawn limit; the first fight with the sky, the sky line and its sheet; the first rival, the Finisher; the first merge, the board; expedition 2, the turn clock; the first tier 2, the Drift hint. Sky and weather effects are on from expedition 1, with the first-expedition rule: their power boosts help only the player.
 
 ## Economy
 
@@ -315,34 +326,39 @@ Free expeditions pay half Skyglass. No money is spent anywhere in the first buil
 
 ## Art direction
 
-- **Palette:** deep navy night (#0B0F2E) and violet (#3B1D7A) fields, gold (#FFC93C) ornament and constellation lines, neon magenta (#FF2FB3) and cyan (#22E6FF) for action. Element colours: ember red #FF4A2E, moss green #3FD46B, sky white #EAF6FF with a cyan rim, tide blue #2F8CFF.
+- **Look (v0.2.0):** a bright, saturated anime restyle (Joshua found the first build muted and toddler-like): deeper night fields with hotter accents, glowing frames and light rays.
+- **Palette:** deep navy night (#080A2C) and violet (#3A13A0) fields, gold (#FFD23F) ornament and constellation lines, neon magenta (#FF2E9A) and cyan (#19EFFF) for action. Element colours: ember red #FF4A2E, moss green #3FD46B, sky white #EAF6FF with a cyan rim, tide blue #2F8CFF.
 - **Cards:** ornate gold frames with constellation lines running through the border, the element colour in the frame, the cost in a star gem at the top left, power and guard in gem badges at the bottom. Original frame design, no resemblance to any existing card game’s frames.
 - **Creatures:** drawn in code as layered vector art with hard cel shading and thick outlines, one base rig per lineage with tier changes (size, horns or plates, a sharper outline). Tier 1 round and small, tier 2 rangier, tier 3 sleek, sharp and armoured. Drift forms carry both a sign and a star motif, split down the middle in two colours.
-- **Heroines:** adult women drawn as anime portraits from one shared rig (face, eyes, hair layers, outfit layers, palette): large eyes, voluminous hair, strong poses, stage-ready outfits. Full portraits for Vivi, Mizore, Nyx and Tomoe; small busts for Aoi and Hana. Nothing sexually explicit, no nudity, to keep a T or PEGI 12 rating. Outfits stay away from zodiac armour and planet-named schoolgirl uniforms.
+- **Heroines:** the four heroines are illustrated anime portraits made with Canva’s image generator (Joshua called them perfect): adult women in coordinated K-pop idol stage costumes, no school uniforms, nothing sexually explicit, no nudity, to keep a T or PEGI 12 rating. Outfits stay away from zodiac armour and planet-named uniforms. They appear through the game: the leader large on Home with the troupe, Mizore on the radio bar, tutorial and Observatory, Vivi on the sky reading, leader strips and cut-ins in fights. One crop table (face centre and face width as percentages of the image) drives every crop (full, tall, bust, face), so any resolution works and the full-size exports replace the current files under the same names.
 - **Hand cards:** at 360 px the hand shows each card’s art, cost gem and power and guard gems. Pressing and holding shows the whole card in the hand band itself, never on the board.
 - **Motion:** cards slam onto the field in under half a second with a white flash and screen shake, hits bring speed lines and numbers that pop, the catch brings a gold ring burst. A 2x speed switch in settings. Reduced motion respects the phone’s setting.
 - **Weather on the interface:** rain streaks, storm flashes, snow, fog and heat haze drawn on the background behind the board, never over it.
-- **Type:** Dela Gothic One for titles and big numbers, M PLUS Rounded 1c (heavy) for all labels and buttons. Every label is fitted inside its button after the fonts load, at least 12 px and at most 2 lines, with short versions for long labels. Buttons are filled gem or gold bevels at least 44 px tall, never bare text.
+- **Type:** Dela Gothic One for titles and big numbers, M PLUS Rounded 1c (heavy) for all labels and buttons. Every label is fitted inside its own box after the fonts load: it shrinks to at least 12 px within its line limit (usually 1 to 3 lines), then tries its short version, and only then may wrap onto up to 2 more lines, so it never ends cut. Labels refit themselves when their text, width or fonts change. Buttons are filled gem or gold bevels at least 44 px tall, never bare text.
+- **Strict text check:** the headless Chrome runs (360 by 640 and 412 by 915) check every screen as the player sees it, with no forced refit, for text cut by its own box or a parent, hidden by ellipsis or line clamp, unreachable in a cut scroll area, under a button’s ornaments, or overlapping other text; any one fails the build’s tests.
 
 ## Music and sound
 
-All music is original, synthesized in code with the Web Audio API, so it costs nothing and needs no files. No existing song is copied or imitated.
+All music is original, composed and synthesized in code with the Web Audio API, so it costs nothing and needs no files. No existing song is copied or imitated, no recordings or other music generators are used, and the music is instrumental only (no vocals, choirs or vocal chops). v0.2.0 uses the four clips Joshua approved from the samples:
 
-| Track | Style | Where |
+| Clip | Style | Where |
 | --- | --- | --- |
-| Capricorn season theme | Symphonic metal, 172 BPM: choir pads, double-kick drums, distorted power chords, a soaring synth lead | Battles in Capricorn season (to about 20 Jan) |
-| Aquarius season theme | Future bass, 160 BPM with half-time drops | Battles in Aquarius season (to about 18 Feb); the Sun’s Season Sign picks the theme |
-| Skyline | Upbeat anime-opening J-pop, 148 BPM, four-on-the-floor drums | Home and Observatory |
-| Starpath | Eurobeat, 150 BPM | Expedition map |
-| Dawn layer | Faster hi-hats and a rising synth over the battle track | Last 3 turns |
-| Storm stem | Thunder rumbles and rain noise | When the weather is Storm or Rain |
+| Skyline Promise | Modern pop, 120 BPM | Menus: Home, map, shrine, Observatory, deck, settings, odds, album |
+| Thunderhead Charge | Heavy metal, 168 BPM | Wild and rival fights (and friend battles) |
+| Crimson Eclipse | J-metal, 190 BPM | The boss fight with Tomoe |
+| Starlit Overture | J-pop, 150 BPM | The opening, the expedition results and the victory panel after a win |
+| Dawn layer | Faster hi-hats and a rising synth, tempo-locked to the battle clip | Last 3 turns |
+| Clock warning | 16th hats and a tick | Last 5 seconds of the turn clock |
+| Storm stem | Rain and thunder | When the weather is Storm or Rain |
+
+Each clip is rendered once per session the first time it is needed, kept compactly, and looped seamlessly from an intro into a body loop; switches crossfade.
 
 Sound effects: card slam, hit, element edge hit, shatter, Bind lock, catch fanfare, merge burst, cut-in stinger, win and loss stings. Music and effects have separate volume controls. Audio starts on the first tap, as phone browsers require. Loops are rendered once at load, so playback costs little on a phone, and audio pauses when the page is hidden.
 
 ## Tech
 
 - **Form:** plain JavaScript modules, concatenated by a small Node build script into one self-contained HTML file. Astronomy Engine and all art and sound are inlined. Fonts come from Google Fonts.
-- **Rendering:** the cards, screens and buttons are DOM and CSS (easy to fit text, crisp on any screen); a canvas layer behind the board draws the sky, weather and particle effects, and one in front draws hit sparks only in the instant of a hit. Glows are pre-rendered, the pixel ratio is capped at 2, and the whole page is about 230 KB compressed.
+- **Rendering:** the cards, screens and buttons are DOM and CSS (easy to fit text, crisp on any screen); a canvas layer behind the board draws the sky, weather and particle effects, and one in front draws hit sparks only in the instant of a hit. Glows are pre-rendered, the pixel ratio is capped at 2, and the whole page, with the four heroine images embedded, is about 530 KB compressed.
 - **Rules:** battle.js is pure and deterministic: a state, the legal plays, and a resolve step that returns an ordered event log (reveal, land, tactic, hit, shatter, bindable, bound, leader hit, Finisher, dawn warning, win, loss). The screens, effects and sound only play that log back, on shared timing (a slam 400 ms, each lane’s hit 300 ms, a whole clash at most 2.5 seconds, halved at 2x). The game, the opponent AI and a Node bot all use the same module.
 - **Opponent AI:** picks plays by scoring each legal set of plays one clash ahead, with levels for wild, rival and boss.
 - **Bot tuning:** the Node bot plays thousands of fights to check rival fight length (5 to 7 turns), win rates against wild, rival and boss fights, and catch and overkill rates, under four sky states: none, Mars retrograde, Mars and Mercury retrograde, and Mars retrograde at full moon, since Mars is retrograde from 12 Jan to 2 Apr 2027, nearly the whole test window.
@@ -362,9 +378,10 @@ Sound effects: card slam, hit, element edge hit, shatter, Bind lock, catch fanfa
 | ai.js | Opponent AI and the Second Wind check |
 | expedition.js | Map generation, roaming list, rewards, daily bounty |
 | meta.js | Save, collection, deck, Skyglass, merges |
-| art.js | Card frames, creature and heroine art |
+| art.js | Card frames, creature art, heroine portraits and their crop table |
 | fx.js | Canvas sky, weather and particle effects, cut-ins |
-| audio.js | Music and sound effects |
+| audio.js | Music playback, layers and sound effects |
+| music-engine.js | The four music clips, generated from src/music |
 | ui.js | Screens and flow |
 | log.js | Play log |
 
@@ -398,7 +415,7 @@ Joshua has no ad budget now and very little free money; growth comes mostly from
 
 | Risk | Plan |
 | --- | --- |
-| Drawn-in-code anime art looks weaker than painted art | Keep a strong ornate frame and effects; later commission or license art; the art module is one swap |
+| Drawn-in-code creature art looks weaker than the illustrated heroines | Keep a strong ornate frame and effects; illustrated creature art later through the same image route; the art module is one swap |
 | Weather can’t be live inside the Claude page | Live on the GitHub Pages version; the Claude page uses today’s cache or a labelled picker |
 | Mars retrograde turns off the Strike tactics for most of the test window | Each Strike gets a defensive version; the bot is tuned under four sky states |
 | Battles drag or snowball | The turn clock, the Dawn limit, Pierce, and bot tuning for 5 to 7 turn fights |
@@ -448,10 +465,10 @@ One critic reviewed the first draft and made 18 suggestions (9 must, 7 should, 2
 | Balance | Pierce on tier 3 and Drift forms; the Finisher also charges from damage taken; rival decks matched to the player’s; a 12-creature starter and a hand of 6 |
 | Loaners | Observatory projections with 1 less power that can’t be merged; the first run offers two Ramsparks for a free first merge |
 | Daily hooks | One daily attempt with a streak, a countdown to the next sky change, a daily Sky Bounty; free runs are shorter and pay half |
-| Music | The home track is upbeat J-pop at 148 BPM; an Aquarius theme ships with Capricorn’s |
+| Music | The home track is upbeat J-pop at 148 BPM; an Aquarius theme ships with Capricorn’s (replaced in v0.2.0 by the four clips under Music and sound) |
 | Readability | Text fitted after fonts load, filled gem buttons, an automated overflow check, a hand-band card detail |
-| Platform | Clipboard fallback, weather Mild by default and locked for the day when manual, performance limits |
-| Scope | Planets-above-horizon left for later; shared rigs for heroine and creature art |
+| Platform | Clipboard fallback, weather Mild by default and locked for the day when manual, performance limits (in v0.2.0 Mild gives both sides 1 extra card) |
+| Scope | Planets-above-horizon left for later; shared rigs for heroine and creature art (heroines replaced in v0.2.0 by the four illustrations) |
 | Facts | Ophiuchus dates and the Sun’s dates computed live; the solar eclipses lead; the real sign-to-constellation gaps shown; the plan’s own names Starfall and Echo renamed Skyfall Shard and Resound |
 
 ## After the review: Joshua’s decisions and additions (26 Dec)
@@ -464,6 +481,23 @@ One critic reviewed the first draft and made 18 suggestions (9 must, 7 should, 2
 | Incorporate celestial events | The sky events engine and its effects, above |
 | Push every build when it is reported | Each build goes to the main branch of Fourier18/skybind with the README kept current |
 | Fold in the December 2026 best-sellers research | Built now where ready; planned below where it needs a server, accounts or payments |
+| Version numbers (26 Dec) | v0.1.0 is the first build, v0.2.0 the rebuild after his play notes; the version shows on the title screen and in Settings |
+| Samples before the rebuild (26 Dec) | Heroine and music samples on a private page first; he approved the heroines and accepted the music for now |
+| Only four heroines (27 Dec) | Vivi, Mizore, Nyx and Tomoe only, no stand-ins; every role in the game is rebuilt around the four (see Heroines and the Finisher) |
+| Every weather has an effect (26 Dec) | Mild gives both sides 1 extra card in the opening hand |
+| Sky effects from the first expedition (26 Dec) | On from expedition 1; there, power boosts help only the player |
+
+### v0.2.0: the rebuild after the play notes (27 Dec)
+
+| Play note | What v0.2.0 does |
+| --- | --- |
+| First expedition said “Calm sky: effects off” | Sky and weather effects on in every expedition, the first included, with the first-expedition rule; Mild has its own effect |
+| Text cut off by its own boxes | One fitting rule for every label and the strict text check on every screen at both phone sizes; 0 clipped texts is a test gate |
+| No anime girls; heroines looked stiff | The four Canva illustrations, adults in K-pop idol stage costumes, visible from the first screen (title spread, Home troupe, radio bar, fights) |
+| Music sounded like 1980s MIDI | Four new instrumental clips in code: pop on menus, metal in wild and rival fights, J-metal for the boss, J-pop for the opening, results and wins |
+| The look was muted and toddler-like | The bright anime restyle and palette above |
+| Unclear what the zodiac and planets do | Today’s sky panels, the sky sheet in fights, card sky chips and result lines |
+| Only four heroines exist | The roster and roles above: Vivi reads the sky, Mizore hosts the Observatory and the radio, the Observatory itself lends the projections |
 
 ### Build 1 balance changes from the bot
 

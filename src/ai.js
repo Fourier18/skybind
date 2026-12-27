@@ -78,7 +78,9 @@
     me.lanes.forEach(u => { if (u) sc += 0.4 * unitVal(u); });
     sc += 0.4 * Math.min(me.hand.length, 6);
     const shattered = c.stats.wildShattered - base.stats.wildShattered;
-    sc += shattered * (bindsLeft > 0 ? -22 : 12);
+    // a catcher spares what it could bind, but not as dawn nears: a wild creature left standing at dawn flees anyway
+    const turnsLeft = c.maxTurns - c.turn;
+    sc += shattered * (bindsLeft > 0 ? (turnsLeft >= 2 ? -22 : turnsLeft === 1 ? -6 : 4) : 12);
     let bindable = 0;
     c.e.lanes.forEach((u, l) => {
       if (!u) return;

@@ -71,7 +71,7 @@
   function upd(el, opts) { tryf('art.updateCard', () => SB.art.updateCard(el, opts)); }
   function refit(root) {
     const r = root || UI.stage;
-    requestAnimationFrame(() => { tryf('fitAll', () => SB.fitAll(r)); });
+    Promise.resolve().then(() => tryf('fitAll', () => SB.fitAll(r)));
   }
 
   // ---------- stage and layout ----------
@@ -97,8 +97,9 @@
     layout();
     let rt = 0;
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); refit(); }, 80); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => refit());
-    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => refit());
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); refit(); }, 80); });
+    // every fitted label stays fitted by itself: new text, new width, fonts arriving late (core.js SB.fitWatch)
+    tryf('fitWatch', () => SB.fitWatch(UI.stage));
     UI.go('title');
   };
 
@@ -124,12 +125,129 @@
   function every(cur, fn, ms) { const t = setInterval(fn, ms); cur.timers.push(t); }
   function cleanupTimers(cur) { cur.timers.forEach(t => clearInterval(t)); }
 
+  // ---------- heroines on screen (illustrated portraits from SB.art.portrait; crops: full, tall, bust, face) ----------
+  function portrait(id, mood, crop) { return tryf('portrait', () => SB.art.portrait(id, mood, crop)) || ''; }
+  function heroCol(id) { return tryf('heroColor', () => SB.art.heroColor(id), null) || ['#FF2FB3', '#FFC93C']; }
+  function firstName(id) { return String(((SB.HEROINES[id] || {}).name || id)).split(' ')[0]; }
+  // the four heroines in roster order (core.js SB.HERO_ORDER)
+  function heroOrder() { return (SB.HERO_ORDER || Object.keys(SB.HEROINES)).filter(id => SB.HEROINES[id]); }
+  // playable leaders, and whether one is open (unlockRuns 0 = from the start, else after that many finished expeditions)
+  function leaderIds() { return heroOrder().filter(id => SB.HEROINES[id].playable); }
+  function leaderOpen(st, id) { const H = SB.HEROINES[id]; return !!(H && H.playable && (!(H.unlockRuns | 0) || (st.unlocked && st.unlocked[id]))); }
+  // Title: the troupe as slanted idol panels side by side
+  function troupeSpread(ids) {
+    const t = h('div', 'title-troupe');
+    ids.forEach((id, i) => { const c = h('div', 'tt-card tt-' + i, portrait(id, 'idle', 'tall')); c.style.setProperty('--hc', heroCol(id)[0]); t.appendChild(c); });
+    return t;
+  }
+  // Home: the current leader large, the whole troupe beside her
+  function heroBanner() {
+    const st = meta(), lead = SB.HEROINES[st.leader] ? st.leader : 'vivi', H = SB.HEROINES[lead];
+    const b = h('div', 'hero-banner panel ornate');
+    b.style.setProperty('--hc', heroCol(lead)[0]); b.style.setProperty('--ha', heroCol(lead)[1]);
+    b.appendChild(h('div', 'hb-lead', portrait(lead, 'idle', 'tall')));
+    const side = h('div', 'hb-side');
+    side.appendChild(fit('Your leader', { max: 12, min: 12, lines: 1, cls: 'hb-kicker' }));
+    side.appendChild(fit(H.name, { max: 19, min: 12, lines: 1, cls: 'dela hb-name', short: firstName(lead) }));
+    side.appendChild(fit(H.role + ', ' + H.age, { max: 13, min: 12, lines: 2, cls: 'hb-role' }));
+    if (H.move) side.appendChild(fit('Finisher: ' + H.move, { max: 13, min: 12, lines: 2, cls: 'gold hb-move' }));
+    side.appendChild(fit('The troupe', { max: 12, min: 12, lines: 1, cls: 'hb-kicker' }));
+    const tr = h('div', 'hb-troupe');
+    heroOrder().forEach(id => {
+      const c = h('div', 'hb-chip' + (id === lead ? ' lead' : ''));
+      c.style.setProperty('--hc', heroCol(id)[0]);
+      c.appendChild(h('div', 'hb-chip-face', portrait(id, 'idle', 'face')));
+      c.appendChild(fit(firstName(id), { max: 12, min: 12, lines: 1, cls: 'hb-chip-name' }));
+      tr.appendChild(c);
+    });
+    side.appendChild(tr);
+    b.appendChild(side);
+    return b;
+  }
+  // Fight screen: leader strips in the free margins above and below the board (never over it)
+  const FOE_ROLE = { nyx: 'Rival', tomoe: 'Champion' };
+  function heroStrip(id, side, line) {
+    const H = SB.HEROINES[id] || { name: id };
+    const s = h('div', 'bt-hero bt-hero-' + side);
+    s.style.setProperty('--hc', heroCol(id)[0]); s.style.setProperty('--ha', heroCol(id)[1]);
+    s.appendChild(h('div', 'bth-face', portrait(id, 'idle', 'bust')));
+    const tx = h('div', 'bth-text');
+    tx.appendChild(fit(side === 'e' ? (FOE_ROLE[id] || 'Foe') + ' · ' + (H.role || '') : 'Your leader', { max: 12, min: 12, lines: 1, cls: 'bth-kicker' }));
+    tx.appendChild(fit(H.name, { max: 18, min: 12, lines: 1, cls: 'dela bth-name', short: firstName(id) }));
+    tx.appendChild(fit(line || (H.move ? 'Finisher: ' + H.move : ''), { max: 13, min: 12, lines: 2, cls: 'bth-line' }));
+    s.appendChild(tx);
+    return s;
+  }
+  function placeHeroStrips(ctx, pad) {
+    const root = ctx.els.root, hgt = Math.floor(pad - 8), BH = root.offsetHeight || 496;
+    ['p', 'e'].forEach(side => {
+      const id = side === 'p' ? ctx.s.p.leader : ctx.s.e.leader;
+      const key = side === 'p' ? 'heroFoot' : 'heroHead';
+      let el = ctx.els[key];
+      if (!id || hgt < 46) { if (el) el.classList.add('hidden'); return; }
+      // inside the battle root (after the tip, so a tip hides the foe strip), in the margins above and below the board
+      if (!el) { el = ctx.els[key] = heroStrip(id, side, side === 'p' ? null : FOE_LINES[id] && FOE_LINES[id][1]); root.appendChild(el); }
+      el.classList.remove('hidden');
+      // a tall screen keeps the foe strip clear of the tip row (the tip sits just above the board, up to 64 px)
+      const above = side === 'e' && pad - 76 >= 56, sh = above ? Math.floor(pad - 76) : hgt;
+      el.classList.toggle('above-tip', above);
+      el.style.top = (side === 'p' ? BH + 4 : 4 - pad) + 'px';
+      el.style.height = sh + 'px';
+      el.classList.toggle('tall', sh >= 96);
+      refit(el);
+    });
+  }
+  function setHeroLine(ctx, side, text, mood) {
+    const el = ctx.els && ctx.els[side === 'p' ? 'heroFoot' : 'heroHead'];
+    if (!el) return;
+    const ln = el.querySelector('.bth-line'); if (ln) setFit(ln, text);
+    const id = side === 'p' ? ctx.s.p.leader : ctx.s.e.leader, f = el.querySelector('.bth-face');
+    if (f && mood) f.innerHTML = portrait(id, mood, 'bust');
+    el.classList.toggle('won', mood === 'win'); el.classList.toggle('lost', mood === 'hurt');
+  }
+  // Rival and boss intro: the foe large before the first turn (tap to skip; the fight has not started yet)
+  const FOE_LINES = {
+    nyx: ['Rival battle', 'I hunt eclipses. Tonight I hunt you.'],
+    tomoe: ['Champion battle', 'Ranked number one. Earn this dawn.']
+  };
+  const WIN_LINES = { vivi: 'The stars called it. Encore!', mizore: 'And that\u2019s a wrap, night owls!' };
+  function versusIntro(ctx) {
+    const foe = ctx.s.e.leader, me = ctx.s.p.leader;
+    if (!foe || !UI.stage) return Promise.resolve();
+    const L = ctx.friend ? ['Friend battle', 'A friend\u2019s deck, led by ' + firstName(foe) + '.'] : (FOE_LINES[foe] || ['Battle', '']);
+    const H = SB.HEROINES[foe] || { name: foe };
+    const ov = h('div', 'vs-intro vs-' + (ctx.mode || 'rival'));
+    ov.style.setProperty('--hc', heroCol(foe)[0]); ov.style.setProperty('--ha', heroCol(foe)[1]); ov.style.setProperty('--mc', heroCol(me)[0]);
+    ov.appendChild(h('div', 'vs-rays'));
+    ov.appendChild(h('div', 'vs-foe', portrait(foe, 'cut', 'full')));
+    const top = h('div', 'vs-top');
+    top.appendChild(fit(L[0], { max: 16, min: 12, lines: 1, cls: 'vs-kind' }));
+    top.appendChild(fit(H.name, { max: 30, min: 16, lines: 1, cls: 'dela vs-name', short: firstName(foe) }));
+    top.appendChild(fit(H.role || '', { max: 14, min: 12, lines: 1, cls: 'vs-role' }));
+    ov.appendChild(top);
+    const q = h('div', 'vs-quote'); q.appendChild(fit(L[1], { max: 16, min: 12, lines: 2 })); ov.appendChild(q);
+    const meEl = h('div', 'vs-me'); meEl.appendChild(h('div', 'vs-me-face', portrait(me, 'idle', 'bust')));
+    meEl.appendChild(fit(firstName(me), { max: 14, min: 12, lines: 1, cls: 'vs-me-name' }));
+    ov.appendChild(meEl);
+    ov.appendChild(h('div', 'vs-badge', '<span>VS</span>'));
+    const tap = h('div', 'vs-tap'); tap.appendChild(fit('Tap to start', { max: 13, min: 12, lines: 1 })); ov.appendChild(tap);
+    UI.stage.appendChild(ov);
+    refit(ov);
+    sfx('cutin');
+    return new Promise(resolve => {
+      let done = false;
+      const end = () => { if (done) return; done = true; ov.classList.add('out'); setTimeout(() => { if (ov.parentNode) ov.parentNode.removeChild(ov); resolve(); }, 220); };
+      ov.addEventListener('click', end);
+      setTimeout(end, SB.ms(2600));
+    });
+  }
+
   // A Mizore radio line in the radio bar of a normal screen (top of the screen, never over a board).
   function radioBar(text) {
     const bar = h('div', 'radio');
-    bar.innerHTML = '<div class="radio-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle')) || '') + '</div>';
+    bar.innerHTML = '<div class="radio-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle', 'face')) || '') + '</div>';
     const t = h('div', 'radio-text');
-    t.appendChild(fit(text, { max: 14, min: 12, lines: 2 }));
+    t.appendChild(fit(text, { max: 14, min: 12, lines: 3 }));
     bar.appendChild(t);
     return bar;
   }
@@ -148,7 +266,8 @@
   // =====================================================================
   screens.title = function (cur) {
     const el = h('div', 'title-scr');
-    el.innerHTML = '<div class="logo">' + (tryf('logo', () => SB.art.logo()) || '<h1>SKYBIND</h1>') + '</div>';
+    el.appendChild(troupeSpread(['nyx', 'vivi', 'mizore', 'tomoe']));
+    el.insertAdjacentHTML('beforeend', '<div class="logo">' + (tryf('logo', () => SB.art.logo()) || '<h1>SKYBIND</h1>') + '</div>');
     const sub = h('div', 'subtitle'); sub.appendChild(fit('A creature card battler that runs on the real sky', { max: 16, min: 12, lines: 2 }));
     el.appendChild(sub);
     const sky = skyToday();
@@ -174,7 +293,7 @@
   screens.tutorial = function (cur) {
     music('home');
     const el = h('div', 'tut-intro');
-    el.innerHTML = '<div class="tut-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle')) || '') + '</div>';
+    el.innerHTML = '<div class="tut-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle', 'tall')) || '') + '</div>';
     const box = h('div', 'speech panel');
     const nm = h('div', 'speech-name'); nm.appendChild(fit('Mizore Kanda · night radio', { max: 14, min: 12, lines: 1 })); box.appendChild(nm);
     const ln = h('div', 'speech-line'); ln.appendChild(fit("Signal's live. A wild Ramspark, right outside the dome!", { max: 20, min: 14, lines: 3 })); box.appendChild(ln);
@@ -214,6 +333,7 @@
     if (UI.cur.params.radio) wrap.appendChild(radioBar(UI.cur.params.radio));
 
     const scroll = h('div', 'home-scroll');
+    scroll.appendChild(heroBanner());
     const card = h('div', 'skycard panel ornate');
     if (sky) {
       const wd = tryf('weekday', () => new Date(sky.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' }), '');
@@ -279,6 +399,7 @@
       card.appendChild(fit('The sky engine is warming up.', { max: 16, min: 12, lines: 2 }));
     }
     scroll.appendChild(card);
+    if (sky) scroll.appendChild(skyPanel(sky, wx.kind, { daily: true }));
     const upc = sky ? upcomingPanel() : null;
     if (upc) scroll.appendChild(upc);
 
@@ -297,13 +418,13 @@
     // weather: live when a place is set and the page can fetch; else the one-tap picker
     scroll.appendChild(weatherPanel(cur, wx, wxLoading));
 
-    // Aoi's reading
+    // Vivi's reading of the sky, the troupe's astrologer reading tonight's show bill (a description, never advice)
     if (sky) {
       const rd = h('div', 'reading panel');
-      rd.innerHTML = '<div class="aoi">' + (tryf('portrait', () => SB.art.portrait('aoi', 'idle')) || '') + '</div>';
+      rd.innerHTML = '<div class="r-face">' + (tryf('portrait', () => SB.art.portrait('vivi', 'idle', 'face')) || '') + '</div>';
       const t = h('div', 'r-text');
-      t.appendChild(fit('Dr. Aoi Fujisaki', { max: 13, min: 12, lines: 1, cls: 'gold' }));
-      t.appendChild(fit(String(tryf('reading', () => SB.sky.reading(sky), '') || '').replace(/^Dr\.? Aoi:\s*/, ''), { max: 14, min: 12, lines: 3 }));
+      t.appendChild(fit(firstName('vivi') + '\u2019s sky reading', { max: 13, min: 12, lines: 1, cls: 'gold' }));
+      t.appendChild(fit(String(tryf('reading', () => SB.sky.reading(sky), '') || '').replace(/^Vivi:\s*/, ''), { max: 14, min: 12, lines: 3 }));
       rd.appendChild(t);
       scroll.appendChild(rd);
       // share
@@ -380,7 +501,9 @@
     const stt = tryf('weather.status', () => SB.weather.status(key), null) || { live: false, reason: 'noplace', place: null };
     const kinds = (SB.weather && SB.weather.KINDS) || [{ id: 'mild', name: 'Mild' }];
     const fav = tryf('favours', () => SB.weather.favours(wx.kind), null);
-    const favLine = fav ? 'Favours ' + fav + ': the ' + lineageOfElement(fav) + ' roams more' : 'Mild weather favours no element';
+    const wxLine = (tryf('skyBrief', () => SB.battle.explain(SB.battle.effectsFor('wild', null, wx.kind), { mode: 'wild' }), []) || []).find(l => l.kind === 'weather');
+    const favLine = fav ? 'In fights: ' + fav + ' creatures +' + ((SB.battle && SB.battle.WEATHER_POWER) || 1) + ' power, and the ' + lineageOfElement(fav) + ' roams more'
+      : (wxLine ? 'Calm weather, in fights: ' + wxLine.effect.replace(/ \(.*\)$/, '') : 'Calm weather');
     const msg = para('', 'w-msg hidden');
     if (wx.source === 'live') {
       wp.classList.add('live');
@@ -441,6 +564,101 @@
     });
     wp.appendChild(grid);
     return wp;
+  }
+
+  // ---------- today's sky, explained (v0.2.0, sky agent) ----------
+  // One plain line per effect, with the numbers battle.js and expedition.js apply (SB.expedition.skyBrief,
+  // SB.battle.explain / cardSky / skyResult). Its own small stylesheet is added once at run time, so this
+  // part needs no edit in styles.css (the visual pass can move these rules there).
+  const SKX_CSS = [
+    '.skx { display: flex; flex-direction: column; gap: 7px; }',
+    '.skx-tip { font-weight: 800; font-size: 14px; line-height: 1.3; color: var(--goldHi); }',
+    '.skx-note { font-size: 13px; line-height: 1.3; color: var(--inkDim); font-weight: 500; }',
+    '.skx-sec { font-weight: 800; font-size: 12px; line-height: 1.3; color: var(--cyan); letter-spacing: .04em; margin-top: 2px; }',
+    '.skx-row { display: flex; gap: 8px; align-items: flex-start; text-align: left; }',
+    '.skx-ico { flex: 0 0 22px; width: 22px; height: 22px; margin-top: 1px; }',
+    '.skx-ico svg { display: block; width: 100%; height: 100%; }',
+    '.skx-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }',
+    '.skx-c { font-weight: 800; color: var(--goldHi); }',
+    '.skx-row.foe .skx-c { color: var(--magenta); }',
+    '.skx-e { font-size: 13px; line-height: 1.3; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }',
+    '.skx-sheet { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; }',
+    '.skx-head { flex: 0 0 44px; display: flex; align-items: center; gap: 8px; }',
+    '.skx-head > [data-fit] { flex: 1; min-width: 0; }',
+    '.skx-head > .btn { flex: 0 0 92px; }',
+    '.skx-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 0 2px 2px; -webkit-overflow-scrolling: touch;',
+    '  border-top: 1px solid rgba(255, 201, 60, .35); padding-top: 4px; }',
+    '.skx-list > * { flex-shrink: 0; }',
+    '.skx-row.compact { gap: 6px; }',
+    '.skx-row.compact .skx-ico { flex-basis: 18px; width: 18px; height: 18px; }',
+    '.skx-row.compact .skx-e { font-size: 13px; line-height: 1.3; }',
+    '.skx-help { font-size: 13px; line-height: 1.3; font-weight: 800; color: var(--cyan); }',
+    '.skx-help.foe { color: var(--magenta); font-weight: 500; }',
+    '.card .skx-badge { position: absolute; z-index: 7; top: -6px; right: -6px; min-width: 20px; height: 16px; padding: 0 3px; border-radius: 8px;',
+    '  background: #0B0F2E; border: 1.5px solid #B6FF6B; color: #B6FF6B; font: 800 11px/13px var(--label); text-align: center; pointer-events: none;',
+    '  box-shadow: 0 0 6px rgba(182, 255, 107, .6); white-space: nowrap; }',
+    '.card .skx-badge.cost { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 6px rgba(34, 230, 255, .6); }',
+    '.card.size-lane .skx-badge { top: 3px; right: auto; left: 25px; }',
+    '.bt-mid.skx-tap { cursor: pointer; padding-right: 50px; }',
+    '.bt-mid .skx-more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font: 800 12px/16px var(--label); color: #0B0F2E;',
+    '  background: var(--gold); border-radius: 8px; padding: 0 6px; pointer-events: none; }'
+  ].join('\n');
+  function skxCss() {
+    if (typeof document === 'undefined' || document.getElementById('skx-css')) return;
+    const st = document.createElement('style'); st.id = 'skx-css'; st.textContent = SKX_CSS; document.head.appendChild(st);
+  }
+  function isGentleExp(exp) { return exp ? !!tryf('isGentle', () => SB.expedition.isGentle(exp), false) : (meta().expeditionsDone | 0) === 0; }
+  function skyBriefFor(sky, weather, o) { return tryf('skyBrief', () => SB.expedition.skyBrief(sky, weather, o || {}), null); }
+  function skxRow(l, compact) {
+    const r = h('div', 'skx-row' + (l.who === 'foe' ? ' foe' : '') + (compact ? ' compact' : ''));
+    r.dataset.id = 'skx-' + l.id;
+    r.innerHTML = '<span class="skx-ico">' + icon(l.icon) + '</span>';
+    const t = h('div', 'skx-t');
+    if (compact) {   // one wrapping line: "Rain: water creatures +1 power ..."
+      const e = h('div', 'ptext skx-e', '<b class="skx-c">' + esc(l.cause) + ':</b> ' + esc(l.effect));
+      t.appendChild(e);
+    } else {
+      t.appendChild(fit(l.cause, { max: 14, min: 12, lines: 2, cls: 'skx-c' }));
+      t.appendChild(para(cap(l.effect), 'skx-e'));
+    }
+    r.appendChild(t);
+    return r;
+  }
+  // Which of the player's cards the day favours: "Good picks today: water creatures (+1 power) ..." + deck count.
+  function skyPicks(lines, deck) {
+    const up = {}, cheap = {};
+    (lines || []).forEach(l => {
+      if (l.who === 'foe') return;
+      Object.keys(l.power || {}).forEach(el => { up[el] = (up[el] || 0) + l.power[el]; });
+      Object.keys(l.cost || {}).forEach(el => { if (l.cost[el] < 0) cheap[el] = (cheap[el] || 0) - l.cost[el]; });
+    });
+    const els = Object.keys(up).concat(Object.keys(cheap).filter(e => !(e in up)));
+    if (!els.length) return null;
+    const bits = els.map(el => (SB.ELEMENTS[el] ? SB.ELEMENTS[el].name.toLowerCase() : el) + ' creatures (' + [up[el] ? '+' + up[el] + ' power' : '', cheap[el] ? cheap[el] + ' less Starlight' : ''].filter(Boolean).join(', ') + ')');
+    let n = 0;
+    (deck || []).forEach(x => { const d = def(x && (x.cardId || x)); if (d.kind === 'creature' && els.indexOf(d.element) >= 0) n++; });
+    return { text: 'Good picks today: ' + bits.join(', ') + '.', count: n, els };
+  }
+  // The "Today's sky" panel (Home and the expedition start): every effect, then what it means for your deck.
+  function skyPanel(sky, weather, o) {
+    o = o || {};
+    skxCss();
+    const gentle = o.gentle != null ? o.gentle : isGentleExp(o.exp || null);
+    const b = skyBriefFor(sky, weather, { gentle, daily: o.daily, mode: 'any' });
+    const p = h('div', 'skx panel');
+    p.dataset.id = 'sky-effects';
+    p.appendChild(fit(o.title || 'Today\u2019s sky effects', { max: 16, min: 13, lines: 1, cls: 'gold dela-s' }));
+    if (!b) { p.appendChild(para('The sky engine is warming up.', 'skx-note')); return p; }
+    const deck = tryf('deckInstances', () => SB.meta.deckInstances(), []) || [];
+    const pk = skyPicks(b.fight, deck);
+    if (pk) p.appendChild(para(pk.text + (pk.count ? ' ' + pk.count + ' card' + (pk.count > 1 ? 's' : '') + ' in your deck gain' + (pk.count > 1 ? '' : 's') + ' from it.' : ''), 'skx-tip'));
+    if (gentle) p.appendChild(para('Your first expedition: every effect below is on, but its power boosts help only your creatures, never the wild ones or rivals.', 'skx-note'));
+    const sec = (title, list) => { if (!list || !list.length) return; p.appendChild(para(title, 'skx-sec')); list.forEach(l => p.appendChild(skxRow(l))); };
+    sec('In every fight', b.fight);
+    sec('On the expedition', b.trip);
+    sec('What you catch', b.catch);
+    sec('The other planets', b.other);
+    return p;
   }
 
   // ---------- sky events (agent F: skyDay.events, SB.sky.upcoming, SB.sky.effects; all optional) ----------
@@ -583,8 +801,26 @@
     exp._weather = wx.kind;
     SB.meta.setCurrent(exp);
     sfx('coin');
-    UI.go('map', { fresh: true });
+    UI.go('skybrief', { fresh: true });   // what today's sky and weather do on this run, then the map
   }
+
+  // ---------- TODAY'S SKY: shown as an expedition starts (and from the map's Sky effects button) ----------
+  screens.skybrief = function (cur, params) {
+    music('map');
+    const exp = meta().current;
+    if (!exp) { UI.go('home'); return; }
+    const sky = tryf('sky.day', () => SB.sky.day(exp.skyKey || exp.dateKey), null) || skyToday();
+    const weather = exp.weather || exp._weather || weatherToday().kind;
+    const wrap = h('div', 'odds skybrief');
+    wrap.appendChild(header(params.fresh ? 'Today\u2019s sky' : 'Sky on this run', 'map', 'Map'));
+    const scroll = h('div', 'odds-scroll');
+    scroll.appendChild(skyPanel(sky, weather, { exp, daily: !!exp.daily, title: (exp.daily ? 'Daily' : 'Free') + ' expedition · ' + kindName(weather) }));
+    wrap.appendChild(scroll);
+    const foot = h('div', 'res-foot');
+    foot.appendChild(btn(params.fresh ? 'Set off' : 'Back to the map', { cls: 'primary big', id: 'skybrief-go', max: 20, onClick: () => UI.go('map', params.fresh ? { fresh: true } : {}) }));
+    wrap.appendChild(foot);
+    UI.stage.appendChild(wrap);
+  };
 
   // ---------- MAP ----------
   screens.map = function (cur, params) {
@@ -609,12 +845,12 @@
     const curStep = exp.pos ? exp.pos.step + 1 : 0;
     const stats = h('div', 'map-stats');
     const stat = (cls, ic, txt) => { const d = h('div', 'mstat ' + cls, '<span class="si">' + ic + '</span>'); d.appendChild(fit(txt, { max: 14, min: 12, lines: 1 })); return d; };
-    stats.appendChild(stat('hp', '<span class="heart">♥</span>', exp.hp + '/' + (exp.maxHp || 20)));
+    stats.appendChild(stat('health', '<span class="heart">♥</span>', exp.hp + '/' + (exp.maxHp || 20)));
     stats.appendChild(stat('binds', icon('bind'), 'Binds ' + exp.binds));
     stats.appendChild(stat('step', '', 'Step ' + Math.min(curStep + 1, steps) + '/' + steps));
     stats.appendChild(stat('earned', icon('skyglass'), '+' + (exp.earned | 0)));
     wrap.appendChild(stats);
-    const tipLine = params.radio || (exp._index === 2 && SB.meta.tip('exp2map') ? 'Expedition two! Live sky effects switch on in fights now, and the turn clock starts.' : null) ||
+    const tipLine = params.radio || (exp._index === 2 && SB.meta.tip('exp2map') ? 'Expedition two! The turn clock starts, and sky boosts now help foes too.' : null) ||
       (params.fresh && exp._index === 1 && SB.meta.tip('map1') ? 'Pick a star to travel to. Wild fights let you Bind. The boss waits at the top.' : null);
     if (tipLine) wrap.appendChild(radioBar(tipLine));
     const mapBox = h('div', 'map-box');
@@ -624,8 +860,13 @@
     choiceNodes.sort((x, y) => nextRow.indexOf(x) - nextRow.indexOf(y));   // left to right, as drawn
     const foot = h('div', 'map-foot');
     const ftop = h('div', 'mf-top');
-    const fl = h('div', 'mf-label'); fl.appendChild(fit(choiceNodes.length ? 'Choose your next star' : 'No path onward', { max: 14, min: 12, lines: 1, cls: 'gold' })); ftop.appendChild(fl);
-    ftop.appendChild(btn('Today\u2019s odds', { cls: 'cyan small', id: 'map-odds', max: 14, short: 'Odds', onClick: () => UI.go('odds', { from: 'map' }) }));
+    const fl = h('div', 'mf-label'); fl.appendChild(fit(choiceNodes.length ? 'Choose your next star' : 'No path onward', { max: 14, min: 12, lines: 1, cls: 'gold', short: choiceNodes.length ? 'Next star' : 'No path' })); ftop.appendChild(fl);
+    const skyB = btn('Sky effects', { cls: 'gold small', id: 'map-sky', max: 14, short: 'Sky', onClick: () => UI.go('skybrief', { from: 'map' }) });
+    skyB.style.flexBasis = '104px';
+    ftop.appendChild(skyB);
+    const oddsB = btn('Today\u2019s odds', { cls: 'cyan small', id: 'map-odds', max: 14, short: 'Odds', onClick: () => UI.go('odds', { from: 'map' }) });
+    oddsB.style.flexBasis = '104px';
+    ftop.appendChild(oddsB);
     foot.appendChild(ftop);
     const row = h('div', 'mf-row');
     const NAMES = { wild: 'Wild fight', rival: 'Rival: Nyx', shrine: 'Star shrine', storm: 'Storm front', boss: 'Boss: Tomoe' };
@@ -700,7 +941,7 @@
     if (node.type === 'shrine') { exp._shrine = node.id; SB.meta.setCurrent(exp); UI.go('shrine', { node }); return; }
     const cfg = tryf('battleConfig', () => SB.expedition.battleConfig(exp, node, { leader: meta().leader, deck: SB.meta.deckInstances() }), null);
     if (!cfg) { warn('pickNode', 'no battle config'); UI.go('map'); return; }
-    if ((exp._index | 0) <= 1) cfg.sky = null;          // sky effects stay off in expedition 1
+    // since v0.2.0 the sky and the weather work in every fight, expedition 1 included (gentle there: see SB.expedition.isGentle)
     if (cfg.mode === 'wild' && cfg.binds == null) cfg.binds = exp.binds;
     UI.go('battle', { exp, node, cfg });
   }
@@ -751,7 +992,7 @@
     hold: 'Tap your own creature to Hold it. It takes hits but won\u2019t strike. No overkill!',
     dawn: 'See \u201cDawn\u201d up top? When it reaches 0 the wild ones flee. Bind them before sunrise!',
     finisher: 'Damage fills Vivi\u2019s meter. When her portrait glows, tap it for her Finisher!',
-    sky: 'The live sky is on! The banner between the lanes shows today\u2019s effects. Mind the clock.',
+    sky: 'Sky effects are on! Tap the gold Sky line between the lanes to see them.',
     rival: 'Nyx\u2019s card backs show where she\u2019ll play, never what. Most health at dawn wins.'
   };
   const TUT = {
@@ -794,6 +1035,7 @@
     (async () => {
       if (params.resume && ctx.s.turn > 0 && !ctx.s.over) { renderAll(ctx); inputPhase(ctx); return; }
       renderAll(ctx);
+      if (!params.resume && (ctx.mode === 'rival' || ctx.mode === 'boss')) await tryf('versus', () => versusIntro(ctx), null);
       await wait(SB.ms(250));
       const ev = tryf('startTurn', () => SB.battle.startTurn(ctx.s), []) || [];
       await play(ctx, ev);
@@ -828,6 +1070,7 @@
     const tip = ctx.els.tip;
     if (pad >= 36) { tip.classList.remove('in-top'); tip.style.height = Math.min(pad - 4, 64) + 'px'; }
     else { tip.classList.add('in-top'); tip.style.height = ''; }
+    tryf('heroStrips', () => placeHeroStrips(ctx, pad));
     refit(ctx.els.root);
   }
 
@@ -836,7 +1079,7 @@
     const t = ctx.els.top; t.innerHTML = '';
     const left = h('div', 'tb-left');
     if (ctx.s.e.leader) {
-      const pf = h('div', 'tb-face', tryf('portrait', () => SB.art.portrait(ctx.s.e.leader, 'idle')) || '');
+      const pf = h('div', 'tb-face', tryf('portrait', () => SB.art.portrait(ctx.s.e.leader, 'idle', 'face')) || '');
       pf.dataset.target = 'leader';
       left.appendChild(pf);
       const info = h('div', 'tb-info');
@@ -936,6 +1179,7 @@
           } else opts.hold = !!(s.p.hold && s.p.hold[i]);
           const c = cardEl(u, 'lane', opts);
           c.dataset.uid = u.uid;
+          if (u.skyP) skyBadge(c, u.skyP, 0, (u.skyBy || []).map(x => x.name + ' +' + x.n + ' power').join(' · '));
           sl.appendChild(c);
           if (side === 'e' && opts.bindable) sl.classList.add('bindable');
           if (side === 'p' && opts.hold) sl.classList.add('held');
@@ -968,7 +1212,19 @@
     const m = ctx.els.mid; m.innerHTML = '<svg class="arrows" viewBox="0 0 360 24" preserveAspectRatio="none">' +
       [60, 180, 300].map(x => '<path d="M' + (x - 7) + ' 15 l7 -6 l7 6" fill="none" stroke="#FFC93C" stroke-width="2" opacity=".55"/>').join('') + '</svg>';
     m.appendChild(fit('', { max: 13, min: 12, lines: 1, cls: 'mid-text' }));
+    // the sky line is a button: tap it for every sky and weather effect in this fight, with its numbers
+    if (!ctx.tutorial && (ctx.s.sky || ctx.s.weather)) {
+      skxCss();
+      m.classList.add('skx-tap');
+      m.setAttribute('role', 'button'); m.setAttribute('aria-label', 'Sky effects in this fight'); m.tabIndex = 0;
+      m.dataset.id = 'sky-strip';
+      m.insertAdjacentHTML('beforeend', '<span class="skx-more">Sky \u203a</span>');
+      m.addEventListener('click', () => openSkySheet(ctx));
+    }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => syncArrows(ctx));
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => syncArrows(ctx)).observe(m);   // first layout, resizes
     every(ctx.cur, () => {
+      syncArrows(ctx);
       const n = (ctx.s.banners || []).length;
       if (n > 1 && !ctx.flashMid && !ctx.ended) { ctx.bannerIdx = ((ctx.bannerIdx | 0) + 1) % n; midText(ctx, bannerLine(ctx), 'sky'); }
     }, 3200);
@@ -979,14 +1235,62 @@
     text = text || '';
     const i = text.indexOf(': ');
     setFit(el, text, i > 0 ? text.slice(i + 2) : null);   // short form: the effect without its cause
+    syncArrows(ctx); Promise.resolve().then(() => syncArrows(ctx));
+  }
+  // the lane chevrons in the mid strip step aside wherever the strip's text runs (they used to sit on its letters)
+  function syncArrows(ctx) {
+    const m = ctx.els.mid, el = m && m.querySelector('.mid-text'), svg = m && m.querySelector('svg.arrows');
+    if (!el || !svg) return;
+    const rg = document.createRange(); rg.selectNodeContents(el);
+    const t = rg.getBoundingClientRect(), pad = 8 * (UI.scale || 1);
+    svg.querySelectorAll('path').forEach(p => {
+      const r = p.getBoundingClientRect();
+      p.style.visibility = t.width > 0 && r.right > t.left - pad && r.left < t.right + pad ? 'hidden' : '';   // keeps its box for the next check
+    });
   }
   function bannerLine(ctx) {
     const s = ctx.s;
     const b = (s.banners || []).filter(Boolean);
     if (b.length) return b[(ctx.bannerIdx | 0) % b.length];   // one effect at a time, rotating
-    if (ctx.tutorial) return 'First catch: sky effects off';
-    if (!s.sky) return 'Calm sky: effects off this expedition';
-    return 'Clear skies: no sky effects today';
+    if (ctx.tutorial) return 'Training fight: the live sky starts with your first expedition';
+    return 'Tap for today\u2019s sky effects';
+  }
+  // A small chip on a card: "+1" (sky power) and/or "-1" (Starlight). Title holds the reasons.
+  function skyBadge(c, power, cost, why) {
+    if (!c || (!power && !cost)) return;
+    skxCss();
+    const b = h('div', 'skx-badge' + (!power ? ' cost' : ''));
+    b.textContent = [power ? (power > 0 ? '+' : '\u2212') + Math.abs(power) : '', cost ? (cost < 0 ? '\u2212' : '+') + Math.abs(cost) + '\u2726' : ''].filter(Boolean).join(' ');
+    if (why) b.title = why;
+    c.appendChild(b);
+  }
+  // The sky sheet in a fight: every effect with its numbers (opens from the sky line; pauses the turn clock).
+  function openSkySheet(ctx) {
+    if (ctx.busy || ctx.ended || ctx.s.over || ctx.tutorial || ctx.skySheet) return;
+    if (ctx.detailOpen) closeDetail(ctx);
+    const lines = tryf('explain', () => SB.battle.explain(ctx.s.fx, { sky: ctx.s.sky, mode: ctx.s.mode }), []) || [];
+    ctx.skySheet = true; ctx.detailOpenPause = true;
+    sfx('flip');
+    lowerPanel(ctx, p => {
+      const sh = h('div', 'skx-sheet');
+      const head = h('div', 'skx-head');
+      head.appendChild(fit('Sky in this fight', { max: 15, min: 12, lines: 1, cls: 'gold dela-s' }));
+      head.appendChild(btn('Close', { cls: 'small', id: 'sky-close', max: 14, onClick: () => closeSkySheet(ctx) }));
+      sh.appendChild(head);
+      const list = h('div', 'skx-list');
+      lines.forEach(l => list.appendChild(skxRow(l, true)));
+      if (!lines.length) list.appendChild(para('No sky or weather effect reaches this fight.', 'skx-note'));
+      const pk = skyPicks(lines, (ctx.s.p.hand || []).concat(ctx.s.p.deck || []));
+      if (pk) list.appendChild(para(pk.text, 'skx-tip'));
+      sh.appendChild(list);
+      p.appendChild(sh);
+    });
+  }
+  function closeSkySheet(ctx) {
+    if (!ctx.skySheet) return;
+    ctx.skySheet = false; ctx.detailOpenPause = false;
+    closePanel(ctx);
+    renderAll(ctx);
   }
 
   // ---- hand band ----
@@ -1016,7 +1320,7 @@
       if (it.q) {
         const q = it.q;
         if (q.kind === 'finisher') {
-          c = h('div', 'card size-hand fin-chip', '<div class="fc-face">' + (tryf('portrait', () => SB.art.portrait(s.p.leader, 'cut')) || '') + '</div>');
+          c = h('div', 'card size-hand fin-chip', '<div class="fc-face">' + (tryf('portrait', () => SB.art.portrait(s.p.leader, 'cut', 'face')) || '') + '</div>');
           const nm = h('div', 'fc-name'); nm.appendChild(fit('Finisher', { max: 12, min: 12, lines: 1 })); c.appendChild(nm);
         } else c = cardEl({ cardId: q.cardId, uid: q.uid }, 'hand', {});
         c.classList.add('queued-card');
@@ -1025,7 +1329,12 @@
       } else {
         const hd = it.hd; const L = leg.hand && leg.hand[hd.uid];
         const playable = !!(L && L.playable);
-        c = cardEl(hd, 'hand', { cost: hd.cost, dim: !playable, loaner: !!hd.loaner || String(hd.uid).indexOf('loaner:') === 0 });
+        const isLoan = !!hd.loaner || String(hd.uid).indexOf('loaner:') === 0;
+        const cs = tryf('cardSky', () => SB.battle.cardSky(s, hd.cardId, 'p'), null);
+        const hOpts = { cost: hd.cost, dim: !playable, loaner: isLoan };
+        if (cs && cs.power) { const dd = def(hd.cardId); hOpts.power = (isLoan ? Math.max(1, dd.power - 1) : dd.power) + cs.power; }   // the power it lands with today
+        c = cardEl(hd, 'hand', hOpts);
+        if (cs) skyBadge(c, cs.power, cs.cost, cs.reasons.join(' · '));
         if (hd.mercury) c.classList.add('mercury');
         c.dataset.uid = hd.uid;
         if (!playable) c.classList.add('unplayable');
@@ -1056,7 +1365,7 @@
     const b = ctx.els.bottom; b.innerHTML = '';
     const face = h('div', 'bb-face');            // the heroine portrait: tap it to queue the Finisher
     face.setAttribute('role', 'button'); face.setAttribute('aria-label', 'Finisher'); face.tabIndex = 0;
-    face.innerHTML = '<svg class="fin-ring" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="none" stroke="#3B1D7A" stroke-width="4"/><circle class="fr" cx="26" cy="26" r="23" fill="none" stroke="#FFC93C" stroke-width="4" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 26 26)"/></svg><div class="bb-portrait">' + (tryf('portrait', () => SB.art.portrait(ctx.s.p.leader, 'idle')) || '') + '</div>';
+    face.innerHTML = '<svg class="fin-ring" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="none" stroke="#3B1D7A" stroke-width="4"/><circle class="fr" cx="26" cy="26" r="23" fill="none" stroke="#FFC93C" stroke-width="4" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 26 26)"/></svg><div class="bb-portrait">' + (tryf('portrait', () => SB.art.portrait(ctx.s.p.leader, 'idle', 'face')) || '') + '</div>';
     const ft = fit('', { max: 12, min: 12, lines: 1, cls: 'fin-tag' }); face.appendChild(ft);
     face.addEventListener('click', () => tapFinisher(ctx));
     b.appendChild(face);
@@ -1281,6 +1590,18 @@
     if (ctx.busy && !ctx.s.over) return;
     const det = ctx.els.detail; det.innerHTML = '';
     det.appendChild(detailNode(src, ctx.s.sky, () => closeDetail(ctx)));
+    // what today's sky does to this card, in this fight
+    let by = [], dCost = 0, dDmg = 0;
+    if (src.skyBy && src.skyBy.length) by = src.skyBy;
+    else if (src.landedTurn === undefined) { const cs = tryf('cardSky', () => SB.battle.cardSky(ctx.s, src.cardId, 'p'), null); if (cs) { by = cs.by || []; dCost = cs.cost; } }
+    if (src.cardId === 'skyfallshard' && ctx.s.fx && ctx.s.fx.strikeBonus && !ctx.s.fx.mars) dDmg = ctx.s.fx.strikeBonus;
+    const dPow = by.reduce((a, x) => a + x.n, 0);
+    const longB = [], shortB = [];
+    if (dPow) { longB.push('+' + dPow + ' power (' + by.map(x => x.name.replace(/^.*: /, '')).join(', ') + ')'); shortB.push('+' + dPow + ' power'); }
+    if (dCost) { const t = (dCost < 0 ? -dCost + ' less' : dCost + ' more') + ' Starlight'; longB.push(t + (dCost < 0 ? ' (Moon\u2019s stars)' : ' (sky events)')); shortB.push(t); }
+    if (dDmg) { longB.push('+' + dDmg + ' damage (meteor shower)'); shortB.push('+' + dDmg + ' damage'); }
+    const dtx = det.querySelector('.dt-text');
+    if (dtx && longB.length) dtx.appendChild(fit('Sky today: ' + longB.join(', '), { max: 12, min: 12, lines: 1, cls: 'cyan', short: 'Sky: ' + shortB.join(', ') }));
     det.classList.remove('hidden'); ctx.els.row.classList.add('hidden'); ctx.els.hint.parentNode.classList.add('hidden');
     ctx.detailOpen = true; sfx('flip');
     refit(det);
@@ -1293,8 +1614,8 @@
   // ---- onboarding tips (above the top bar, or in it on short screens) ----
   function showTip(ctx, text, ms) {
     const t = ctx.els.tip;
-    t.innerHTML = '<div class="tip-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle')) || '') + '</div>';
-    const tx = h('div', 'tip-text'); tx.appendChild(fit(text, { max: 14, min: 12, lines: 2 })); t.appendChild(tx);
+    t.innerHTML = '<div class="tip-face">' + (tryf('portrait', () => SB.art.portrait('mizore', 'idle', 'face')) || '') + '</div>';
+    const tx = h('div', 'tip-text'); tx.appendChild(fit(text, { max: 14, min: 12, lines: 3 })); t.appendChild(tx);
     t.classList.remove('hidden');
     t.onclick = () => t.classList.add('hidden');
     SB.fitText(tx.firstChild);
@@ -1584,8 +1905,8 @@
         if (e.side === 'p') { ctx.els.face.classList.add('ready'); sfx('bindReady'); }
         return;
       }
-      case 'win': sfx('win'); burst(ctx.els.mid, 'win'); flashMid(ctx, ctx.wild ? 'Clear! The wild ones are yours' : 'Victory!', 'gold big'); await wait(SB.ms('banner') / 2); return;
-      case 'loss': sfx('loss'); flashMid(ctx, 'Your leader fell', 'danger big'); await wait(SB.ms('banner') / 2); return;
+      case 'win': sfx('win'); burst(ctx.els.mid, 'win'); tryf('heroLine', () => { setHeroLine(ctx, 'p', WIN_LINES[ctx.s.p.leader] || 'We did it!', 'win'); setHeroLine(ctx, 'e', 'Not bad. Not bad at all.', 'hurt'); }); flashMid(ctx, ctx.wild ? 'Clear! The wild ones are yours' : 'Victory!', 'gold big'); await wait(SB.ms('banner') / 2); return;
+      case 'loss': sfx('loss'); tryf('heroLine', () => { setHeroLine(ctx, 'p', 'Ugh... I\u2019ll get you next time.', 'hurt'); setHeroLine(ctx, 'e', 'The sky picked a side tonight.', 'win'); }); flashMid(ctx, 'Your leader fell', 'danger big'); await wait(SB.ms('banner') / 2); return;
       case 'flee': sfx('flee'); flashMid(ctx, 'Dawn: the rest fled', 'dim big'); await wait(SB.ms('banner') / 2); return;
       default: return;
     }
@@ -1635,6 +1956,13 @@
     SB.meta.setCurrent(exp);
     SB.log.fight(s, { node: node.type, clock: ctx.clockSecs, secondWind: !!ctx.secondWindUsed, expedition: exp.id, daily: !!exp.daily, skyglass: fr.skyglass || 0 });
     const boundN = (sum.bound || []).length;
+    ctx.skySheet = false; ctx.detailOpenPause = false;
+    if (sum.sky) {   // the run's running total, for the results screen
+      const sh = exp.skyHelp || (exp.skyHelp = { you: 0, foe: 0, saved: 0, cards: 0, by: {} });
+      sh.you += sum.sky.you | 0; sh.foe += sum.sky.foe | 0; sh.saved += sum.sky.saved | 0; sh.cards += sum.sky.cards | 0;
+      (sum.sky.youBy || []).forEach(x => { sh.by[x.name] = (sh.by[x.name] || 0) + x.dmg; });
+      SB.meta.setCurrent(exp);
+    }
     lowerPanel(ctx, p => {
       const t = res === 'win' ? (node.type === 'boss' ? 'Tomoe falls! Expedition complete' : 'Victory!') : res === 'flee' ? 'Dawn broke: the rest fled' : 'Defeat';
       p.appendChild(fit(t, { max: 22, min: 14, lines: 1, cls: 'dela ' + (res === 'win' ? 'gold' : res === 'loss' ? 'danger' : 'cyan') }));
@@ -1643,6 +1971,12 @@
       if (boundN) bits.push(boundN + ' bound');
       bits.push('♥ ' + Math.max(0, exp.hp) + ' left');
       p.appendChild(fit(bits.join(' · '), { max: 15, min: 12, lines: 1 }));
+      // what the sky did in this fight (numbers counted by battle.js as the hits landed)
+      if (sum.sky) {
+        const sl = tryf('skyResult', () => SB.battle.skyResult(sum.sky, s.mode, s.fx), ['', '']) || ['', ''];
+        const short = 'Sky: +' + (sum.sky.you | 0) + ' damage for you' + (sum.sky.foe ? ', +' + sum.sky.foe + ' for ' + (ctx.wild ? 'them' : 'your foe') : '');
+        p.appendChild(fit(sl[0] + (sl[1] ? '. ' + sl[1] : ''), { max: 13, min: 12, lines: 2, cls: 'cyan', short }));
+      }
       p.appendChild(btn(exp.done ? 'See your catches' : 'Back to the map', { cls: 'primary', id: 'continue', max: 18, onClick: () => UI.go(exp.done ? 'results' : 'map') }));
     });
     if (res === 'win') { const c = center(ctx.els.mid); tryf('burst', () => SB.fx.burst(c.x, c.y, 'win')); }
@@ -1654,7 +1988,7 @@
     let chk = { winRate: 0, offer: false };
     if (n < 3) chk = tryf('secondWind', () => SB.ai.secondWind(s, { hp: 3, redraw: 4 }), chk) || chk;
     lowerPanel(ctx, p => {
-      p.appendChild(fit('Vivi is down', { max: 20, min: 14, lines: 1, cls: 'dela danger' }));
+      p.appendChild(fit(firstName(SB.HEROINES[s.p.leader] ? s.p.leader : 'vivi') + ' is down', { max: 20, min: 14, lines: 1, cls: 'dela danger' }));
       if (chk.offer) {
         p.appendChild(fit('Second Wind: back with 3 health and a fresh hand. It wins ' + Math.round((chk.winRate || 0) * 100) + '% of replays.', { max: 13, min: 12, lines: 2 }));
         const row = h('div', 'row2');
@@ -1737,9 +2071,22 @@
     if (!exp) { UI.go('home'); return; }
     const wrap = h('div', 'results');
     wrap.appendChild(header(exp.result === 'complete' ? 'Expedition complete' : 'Expedition over', false));
-    const sum = h('div', 'res-sum panel');
+    const sum = h('div', 'res-sum panel with-hero');
+    const resLead = SB.HEROINES[meta().leader] ? meta().leader : 'vivi';
+    sum.appendChild(h('div', 'res-hero', portrait(resLead, exp.result === 'complete' ? 'win' : 'idle', 'bust')));
     sum.appendChild(fit((exp.result === 'complete' ? 'You beat Tomoe! ' : 'The run ends here. ') + 'Earned ' + (exp.earned | 0) + ' Skyglass on the way.', { max: 15, min: 12, lines: 2 }));
     wrap.appendChild(sum);
+    if (exp.skyHelp) {   // the sky over the whole run (battle.js counted it fight by fight)
+      const k = exp.skyHelp, top = Object.keys(k.by || {}).sort((a, b) => k.by[b] - k.by[a]).slice(0, 2);
+      const bits = [];
+      if (k.you) bits.push('+' + k.you + ' damage' + (top.length ? ' (' + top.map(n => n + ' ' + k.by[n]).join(', ') + ')' : ''));
+      if (k.saved > 0) bits.push(k.saved + ' Starlight saved');
+      if (k.cards) bits.push(k.cards + ' extra card' + (k.cards > 1 ? 's' : ''));
+      const t = bits.length ? 'The sky helped you this run: ' + bits.join(', ') + (k.foe ? '. Your foes got +' + k.foe + ' damage from it.' : '.') : 'The sky\u2019s boosts didn\u2019t touch your cards this run. Check Today\u2019s sky effects on Home for good picks.';
+      const sr = h('div', 'res-info skx-run');
+      sr.appendChild(fit(t, { max: 13, min: 12, lines: 3, cls: 'cyan', short: bits.length ? 'Sky helped you: ' + bits[0] : 'No sky help this run' }));
+      wrap.appendChild(sr);
+    }
     const bound = exp.bound || [];
     const keep = new Set(bound.slice(0, 3).map(b => b.uid));
     const info = h('div', 'res-info');
@@ -1761,8 +2108,9 @@
       });
       grid.appendChild(cell);
     });
+    if (!bound.length) grid.appendChild(h('div', 'res-big-hero', portrait(resLead, exp.result === 'complete' ? 'win' : 'idle', 'full')));
     wrap.appendChild(grid);
-    const go = btn('Keep', { cls: 'primary big', id: 'keep', max: 18, onClick: () => finishExpedition(exp, Array.from(keep)) });
+    const go = btn('Keep',{ cls: 'primary big', id: 'keep', max: 18, onClick: () => finishExpedition(exp, Array.from(keep)) });
     const foot = h('div', 'res-foot'); foot.appendChild(go); wrap.appendChild(foot);
     UI.stage.appendChild(wrap);
     refresh();
@@ -1776,7 +2124,8 @@
     if (gain) SB.meta.addSkyglass(gain);
     const st = meta();
     st.expeditionsDone = (st.expeditionsDone | 0) + 1;
-    if (st.expeditionsDone >= 3 && !st.unlocked.mizore) st.unlocked.mizore = true;
+    const newLeaders = [];
+    leaderIds().forEach(id => { const need = SB.HEROINES[id].unlockRuns | 0; if (need && st.expeditionsDone >= need && !st.unlocked[id]) { st.unlocked[id] = true; newLeaders.push(id); } });
     if (exp.daily) { SB.meta.finishDaily(); st.daily.kept = kept.length; st.daily.bound = (exp.bound || []).length; }
     SB.log.record('expedition', { daily: !!exp.daily, result: exp.result || 'complete', steps: exp.steps.length, reached: exp.pos ? exp.pos.step + 1 : 0, earned: exp.earned | 0, bound: (exp.bound || []).map(b => b.cardId), kept: kept.map(b => b.cardId), hpLeft: exp.hp, secondWinds: exp.secondWinds | 0, released: r.releasedSkyglass | 0, bonus: r.bonus | 0, index: exp._index || null, weather: exp._weather || null });
     SB.meta.setCurrent(null);
@@ -1784,30 +2133,30 @@
     const parts = [];
     if (kept.length) parts.push(kept.length + ' kept');
     if (gain) parts.push('+' + gain + ' Skyglass');
-    const unlock = st.expeditionsDone === 3 ? ' Mizore can now lead your deck!' : '';
+    const unlock = newLeaders.map(id => ' ' + firstName(id) + ' can now lead your deck!').join('');
     UI.go('home', { radio: (parts.length ? parts.join(' · ') + '. ' : '') + (kept.length && !st.firstMergeDone ? 'Two of a kind? Merge them in the Observatory!' : 'See you on the next sky.') + unlock });
   }
 
   // =====================================================================
-  // OBSERVATORY: Hana's merge board
+  // OBSERVATORY: the merge board, hosted by Mizore from her radio booth in the dome
   // =====================================================================
   screens.observatory = function (cur, params) {
     music('home');
     const st = meta();
     const wrap = h('div', 'obs');
     wrap.appendChild(header('Observatory'));
-    const hana = h('div', 'hana');
-    hana.innerHTML = '<div class="hana-face">' + (tryf('portrait', () => SB.art.portrait('hana', 'idle')) || '') + '</div>';
-    const ht = h('div', 'hana-text');
+    const host = h('div', 'obs-host' + (params.celebrate ? ' cheer' : ''));
+    host.innerHTML = '<div class="obs-host-face">' + (tryf('portrait', () => SB.art.portrait('mizore', params.celebrate ? 'win' : 'idle', 'face')) || '') + '</div>';
+    const ht = h('div', 'obs-host-text');
     const anyT2 = st.collection.some(c => def(c.cardId).tier === 2);
     let line = 'Tap a card, then a lit partner. Two copies merge into the next tier.';
     if (params.msg) line = params.msg;
     else if (anyT2 && SB.meta.tip('drift')) line = 'A tier 2! Gold sigils mark a true half. Pair a Season-true and a Star-true tier 2 for a Drift form.';
-    else if (SB.meta.tip('mergeboard')) line = 'Welcome to my board! Tap a card and its merge partners light up. Loaners can\u2019t merge.';
-    ht.appendChild(fit('Hana Kirishima', { max: 13, min: 12, lines: 1, cls: 'gold' }));
+    else if (SB.meta.tip('mergeboard')) line = 'Live from my booth: the merge board! Tap a card and its merge partners light up. Loaners can\u2019t merge.';
+    ht.appendChild(fit(SB.HEROINES.mizore.name + ' · Observatory booth', { max: 13, min: 12, lines: 1, cls: 'gold', short: firstName('mizore') + ' · booth' }));
     ht.appendChild(fit(line, { max: 14, min: 12, lines: 3 }));
-    hana.appendChild(ht);
-    wrap.appendChild(hana);
+    host.appendChild(ht);
+    wrap.appendChild(host);
     const scroll = h('div', 'obs-scroll');
     const grid = h('div', 'obs-grid');
     scroll.appendChild(grid);
@@ -1887,9 +2236,13 @@
       sfx('merge'); burst(resEl, 'merge');
       tryf('flash', () => SB.fx.flash(r.drift ? SB.COLORS.magenta : SB.COLORS.gold));
       const nm = def(r.instance.cardId).name;
-      setTimeout(() => UI.go('observatory', { msg: (r.drift ? 'A Drift form! ' : '') + nm + ' is born' + (r.first ? ', and your first merge was free!' : '!') + ' It takes its parent\u2019s place in your deck.' }), SB.ms(700));
+      const msg = r.first ? 'On air: your first merge! ' + nm + ' is born, and it was free. It takes its parent\u2019s place in your deck.'
+        : (r.drift ? 'A Drift form! ' : '') + nm + ' is born! It takes its parent\u2019s place in your deck.';
+      setTimeout(() => UI.go('observatory', { msg, celebrate: !!r.first }), SB.ms(700));
     };
     renderGrid(); showHint();
+    // Mizore cheers the first merge from her booth
+    if (params.celebrate) requestAnimationFrame(() => { const f = host.querySelector('.obs-host-face'); burst(f, 'win'); sfx('win'); });
     // Drift hints: what each lineage's tier 2s still need, and when the sky next gives it
     const t2 = {};
     cards.forEach(c => { const d = def(c.cardId); if (d.tier === 2 && d.lineage) { t2[d.lineage] = t2[d.lineage] || { s: false, t: false }; if (c.seasonTrue) t2[d.lineage].s = true; if (c.starTrue) t2[d.lineage].t = true; } });
@@ -1920,11 +2273,17 @@
     const rating = tryf('deckRating', () => SB.cards.deckRating(SB.meta.deckInstances()), 0);
     const own = st.deck.filter(id => SB.meta.parse(id).kind === 'uid').length;
     top.appendChild(fit('Rating ' + Math.round(rating) + ' · ' + own + ' of your own · ' + st.deck.filter(id => SB.meta.parse(id).kind === 'loaner').length + ' loaners', { max: 13, min: 12, lines: 1, cls: 'gold' }));
+    // the day's sky hint for deck building: which elements today's sky and weather favour, and how many of your cards
+    const dSky = skyToday();
+    const dLines = dSky ? tryf('explain', () => SB.battle.explain(SB.battle.effectsFor('wild', dSky, weatherToday().kind, isGentleExp(null)), { sky: dSky, mode: 'wild' }), []) : [];
+    const dDeck = SB.meta.deckInstances() || [];
+    const dPk = skyPicks(dLines, dDeck);
+    if (dPk) { skxCss(); top.appendChild(para(dPk.text + ' ' + dPk.count + ' of your ' + dDeck.length + ' cards gain from it.', 'skx-tip')); }
     const lr = h('div', 'leader-row');
     lr.appendChild(fit('Leader', { max: 13, min: 12, lines: 1, cls: 'lr-l' }));
-    ['vivi', 'mizore'].forEach(id => {
-      const ok = id === 'vivi' || st.unlocked.mizore;
-      lr.appendChild(btn(ok ? SB.HEROINES[id].name.split(' ')[0] : 'Mizore · after 3 runs', { cls: 'small' + (st.leader === id ? ' on' : ''), id: 'leader-' + id, max: 14, disabled: !ok, short: ok ? undefined : 'Locked', onClick: () => { st.leader = id; SB.meta.save(); SB.log.record('setting', { setting: 'leader', value: id }); UI.go('deck'); } }));
+    leaderIds().forEach(id => {
+      const ok = leaderOpen(st, id), need = SB.HEROINES[id].unlockRuns | 0;
+      lr.appendChild(btn(ok ? firstName(id) : firstName(id) + ' · after ' + need + ' run' + (need === 1 ? '' : 's'), { cls: 'small' + (st.leader === id ? ' on' : ''), id: 'leader-' + id, max: 14, disabled: !ok, short: ok ? undefined : 'Locked', onClick: () => { st.leader = id; SB.meta.save(); SB.log.record('setting', { setting: 'leader', value: id }); UI.go('deck'); } }));
     });
     top.appendChild(lr);
     // friend battles: copy this deck as a code, or fight a friend's code
@@ -1966,7 +2325,7 @@
       det.innerHTML = '';
       const s = selDeck || selBench;
       if (s) { const e = srcOf(s); if (e) det.appendChild(detailNode(e, skyToday(), null)); }
-      else det.appendChild(fit('Caught creatures replace loaners as you keep them. Loaners have 1 less power.', { max: 13, min: 12, lines: 2 }));
+      else det.appendChild(fit('Loaners are the Observatory\u2019s projections, 1 less power. Caught creatures replace them.', { max: 13, min: 12, lines: 2 }));
       refit(scroll);
     };
     const slot = (id, inDeck) => {
@@ -2145,7 +2504,7 @@
     const wrap = h('div', 'odds');
     wrap.appendChild(header(exp ? 'Odds on this run' : 'Today\u2019s odds', exp ? 'map' : 'home', exp ? 'Map' : 'Home'));
     const scroll = h('div', 'odds-scroll');
-    const eventsOn = exp ? !!exp.skyOn : (meta().expeditionsDone | 0) >= 1;
+    const eventsOn = true;   // since v0.2.0 sky events count on every expedition, the first included
     const fx = oddsFx(sky, eventsOn);
     const odds = tryf('roamOdds', () => SB.expedition.roamOdds(sky, weather, fx || undefined), null) || {};
     const O = (SB.expedition && SB.expedition.ODDS) || ODDS_FALLBACK;
@@ -2153,7 +2512,7 @@
     const ctxP = h('div', 'panel odds-ctx');
     const moonStar = sky && sky.moon ? label(sky.moon.star) : '—';
     ctxP.appendChild(fit((sky ? U.shortDate(sky.date) + ' · ' : '') + 'Moon among the stars of ' + moonStar + ' · ' + kindName(weather), { max: 14, min: 12, lines: 2, cls: 'gold' }));
-    ctxP.appendChild(para('These are the exact numbers the game rolls with. Nothing is hidden.' + (eventsOn ? '' : ' Sky events switch on from your second expedition, so they don\u2019t count yet.'), 'dim'));
+    ctxP.appendChild(para('These are the exact numbers the game rolls with. Nothing is hidden.', 'dim'));
     scroll.appendChild(ctxP);
     // roaming
     const rp = h('div', 'panel odds-roam');
@@ -2314,7 +2673,7 @@
     const r = tryf('readDeckCode', () => SB.meta.readDeckCode(code), null);
     if (!r || !r.ok) return r || { ok: false, reason: 'That code can\u2019t be read.' };
     const st = meta();
-    const cfg = { mode: 'rival', seed: U.hash('friend:' + code + ':' + Date.now()), sky: (st.expeditionsDone | 0) >= 1 ? skyToday() : null, weather: null, turnLimit: 8,
+    const cfg = { mode: 'rival', seed: U.hash('friend:' + code + ':' + Date.now()), sky: skyToday(), weather: null, turnLimit: 8,
       player: { leader: st.leader || 'vivi', hp: 20, deck: SB.meta.deckInstances(), finisher: 0 },
       foe: { leader: 'nyx', hp: 20, deck: r.cards.slice(), level: 'rival' }, binds: 0 };
     SB.log.record('setting', { setting: 'friendBattle', leader: r.leader });
@@ -2355,6 +2714,13 @@
     bind(lane) { const c = UI.battle; if (!c) return false; const L = (c.legal && c.legal.bind) || []; const l = lane != null ? lane : L[0]; if (l == null) return false; doBind(c, l); return true; },
     startExpedition,
     pickFirst() { const exp = meta().current; const ch = SB.expedition.choices(exp); if (ch[0]) pickNode(exp, ch[0]); return ch[0]; },
+    // text-fit tests (tools/t-text.mjs): open any card's detail, show any tip, list the tip texts
+    detail(id, extra) { const c = UI.battle; if (!c) return false; c.busy = false; showDetail(c, Object.assign({ cardId: id, uid: 'dbg:' + id }, extra || {})); return true; },
+    closeDetail() { if (UI.battle) closeDetail(UI.battle); },
+    tip(text) { const c = UI.battle; if (!c) return false; showTip(c, text, 0); return true; },
+    tips: () => Object.values(TIPS).concat(Object.values(TUT)),
+    vs(foe, mode, friend) { return versusIntro({ s: { e: { leader: foe }, p: { leader: SB.HEROINES[meta().leader] ? meta().leader : 'vivi' } }, mode: mode || 'rival', friend: !!friend }); },
+    cutIn(hero, side) { const c = UI.battle; if (!c) return null; const H = SB.HEROINES[hero] || {}; return SB.fx.cutIn(side === 'e' ? c.els.top : c.els.lower, hero, H.move, H.element); },
     pick(type) { const exp = meta().current; const ch = SB.expedition.choices(exp); const n = ch.find(c => c.type === type) || ch[0]; if (n) pickNode(exp, n); return n; }
   };
 })(globalThis.SB = globalThis.SB || {});

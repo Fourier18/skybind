@@ -1,24 +1,32 @@
 // Agent G full-run test (agent C's flow + G's screens: live-weather fallback, sky events, odds, Sky Album, friend battles, location).
 // Based on c-run.mjs: first launch -> tutorial catch -> home -> daily expedition (wild fight with a Bind,
 // a rival fight to the end, ...) -> results -> Observatory merge -> deck swap -> settings. Both phone sizes.
-// Usage: node /mnt/project-files/skybind/src/tools/g-run.mjs [width height]
-import { launch, openPage, overflowCheck, sleep } from '/mnt/project-files/skybind/src/tools/chrome-lib.mjs';
+// Usage: node /mnt/project-files/skybind/src/tools/g-run.mjs [width height] [zoom=1.3] [dpr=2.625] [fontDelay=2000] [textScale=1.3] [noshots]
+//   zoom: Android Chrome page zoom from the OS font size; fontDelay: fonts arrive late; textScale: old Blink text scaling.
+// Every screen is checked with textClipCheck as the player sees it (no forced refit first): any clipped, hidden,
+// unreachable or overlapping text is listed under "clips" and makes the run exit with code 1.
+import { launch, openPage, overflowCheck, textClipCheck, sleep } from '/mnt/project-files/skybind/src/tools/chrome-lib.mjs';
 const SHOTS = '/mnt/project-files/skybind/src/tools/g-shots/';
-const sizes = process.argv[2] ? [[+process.argv[2], +process.argv[3]]] : [[360, 640], [412, 915]];
+const argv = process.argv.slice(2), kv = {};
+for (const a of argv) { const m = /^(\w+)=(.*)$/.exec(a); if (m) kv[m[1]] = m[2]; }
+const nums = argv.filter(a => /^\d+$/.test(a)).map(Number);
+const sizes = nums.length >= 2 ? [[nums[0], nums[1]]] : [[360, 640], [412, 915]];
+const cfg = { zoom: +(kv.zoom || 1), dpr: +(kv.dpr || 2), fontDelay: +(kv.fontDelay || 0), textScale: +(kv.textScale || 0), shots: !argv.includes('noshots') };
 const report = [];
-const b = await launch();
+const b = await launch(cfg.textScale ? { args: ['--blink-settings=textAutosizingEnabled=true,accessibilityFontScaleFactor=' + cfg.textScale] } : {});
 for (const [W, H] of sizes) {
-  const tag = W + 'x' + H;
-  const res = { size: tag, screens: [], overflow: [], errors: [], warnings: [], notes: [] };
-  const { page, errors } = await openPage(b, W, H, { beforeLoad: () => { if (!sessionStorage.getItem('sbinit')) { localStorage.clear(); sessionStorage.setItem('sbinit', '1'); } } });
+  const tag = W + 'x' + H + (cfg.zoom !== 1 ? '-z' + cfg.zoom : '') + (cfg.dpr !== 2 ? '-d' + cfg.dpr : '') + (cfg.fontDelay ? '-late' : '') + (cfg.textScale ? '-ts' + cfg.textScale : '');
+  const res = { size: tag, screens: [], overflow: [], clips: [], errors: [], warnings: [], notes: [] };
+  const { page, errors } = await openPage(b, W, H, { zoom: cfg.zoom, dpr: cfg.dpr, fontDelay: cfg.fontDelay, beforeLoad: () => { if (!sessionStorage.getItem('sbinit')) { localStorage.clear(); sessionStorage.setItem('sbinit', '1'); } } });
   await page.evaluate(() => SB.ui.debug.speed(3));
   const shot = async (name, opts = {}) => {
     await sleep(opts.wait || 350);
-    await page.evaluate(() => SB.fitAll());
-    await sleep(80);
+    // as the player sees it: no forced refit before checking (the app must keep its own text fitted)
+    const clips = await textClipCheck(page);
+    if (clips.length) res.clips.push({ screen: name, clips });
     const off = await overflowCheck(page);
     if (off.length) res.overflow.push({ screen: name, off });
-    await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' });
+    if (cfg.shots) await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' });
     res.screens.push(name);
   };
   const screen = () => page.evaluate(() => SB.ui.debug.screen());
@@ -27,11 +35,24 @@ for (const [W, H] of sizes) {
   const has = (sel) => page.$(sel).then(x => !!x);
 
   const longPress = async (sel) => { const el = await page.$(sel); const bx = await el.boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await sleep(650); await page.mouse.up(); await sleep(150); };
-  const extras = { detail: false, unqueue: false, hold: false, finisher: false };
+  const extras = { detail: false, unqueue: false, hold: false, finisher: false, skySheet: false };
   async function playBattle(n) {
     await idle();
     const mode = await page.evaluate(() => SB.ui.debug.state().mode);
     await shot('10-battle-' + n + '-' + mode + '-start');
+    // v0.2.0: the sky works from the first fight; tap the sky line for the sheet of effects, then go back
+    if (!extras.skySheet) {
+      const fx = await page.evaluate(() => { const c = SB.ui.debug.battle(); return { sky: !!c.s.sky, weather: c.s.weather, gentle: !!c.s.fx.gentle, banners: c.s.banners.length, mid: document.querySelector('.mid-text').textContent }; });
+      res.notes.push('fight ' + n + ' sky ' + fx.sky + ', weather ' + fx.weather + ', gentle ' + fx.gentle + ', banners ' + fx.banners + ': ' + fx.mid);
+      if (!fx.sky || !fx.weather || !fx.banners || /effects off/.test(fx.mid)) res.errors.push('fight ' + n + ': the sky or weather is off');
+      await click('[data-id=sky-strip]');
+      const rows = await page.evaluate(() => Array.from(document.querySelectorAll('.skx-sheet .skx-row')).map(r => r.textContent));
+      await shot('10s-sky-sheet', { wait: 150 });
+      res.notes.push('sky sheet rows: ' + rows.join(' | '));
+      if (!rows.length) res.errors.push('sky sheet empty');
+      await click('[data-id=sky-close]');
+      extras.skySheet = true;
+    }
     if (!extras.detail) {
       await longPress('.hb-cards .card[data-uid]');
       const open = await has('.hb-detail:not(.hidden) .detail');
@@ -209,6 +230,11 @@ for (const [W, H] of sizes) {
     await shot('08-home-scrolled');
     // daily expedition
     await click('[data-id=daily]');
+    await shot('09-skybrief');
+    res.notes.push('skybrief rows: ' + await page.evaluate(() => document.querySelectorAll('.skybrief .skx-row').length) + ' · ' + await page.evaluate(() => (document.querySelector('.skybrief .skx-tip') || {}).textContent || 'no tip'));
+    await page.evaluate(() => { const s = document.querySelector('.skybrief .odds-scroll'); s.scrollTop = s.scrollHeight; });
+    await shot('09b-skybrief-scrolled');
+    await click('[data-id=skybrief-go]');
     await shot('09-map');
     let fights = 0, rivalDone = false, boundTotal = 0, guard = 0, wildDone = 0;
     while (guard++ < 40) {
@@ -285,6 +311,7 @@ for (const [W, H] of sizes) {
     await gSteps();
     // a free expedition: expedition 2 turns the live sky and the turn clock on
     await click('[data-id=free]');
+    await click('[data-id=skybrief-go]');
     await shot('25-free-map');
     // odds from the map, then back to the map
     await click('[data-id=map-odds]');
@@ -317,3 +344,6 @@ for (const [W, H] of sizes) {
 }
 await b.close();
 console.log(JSON.stringify(report, null, 1));
+const nClips = report.reduce((a, r) => a + r.clips.reduce((x, c) => x + c.clips.length, 0), 0);
+console.error('text clips: ' + report.map(r => r.size + ' ' + r.clips.reduce((x, c) => x + c.clips.length, 0)).join(', '));
+if (nClips) process.exitCode = 1;

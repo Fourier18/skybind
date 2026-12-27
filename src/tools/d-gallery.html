@@ -59,7 +59,7 @@
     st.appendChild(cell(SB.art.card('ramblaze', 'lane', { cost: 2, power: 6, guard: 12, maxGuard: 12 }), 'discount, buffed, 2 digits'));
     st.appendChild(cell(SB.art.card('ramspark', 'lane', { faceDown: true }), 'face down'));
     st.appendChild(cell(SB.art.card('ramspark', 'hand', { cost: 0, preview: { dmg: 2, result: 'bind' } }), 'hand prev'));
-    const heroes = ['vivi', 'mizore', 'nyx', 'tomoe', 'aoi', 'hana'], moods = ['idle', 'cut', 'hurt', 'win'];
+    const heroes = (SB.HERO_ORDER || ['vivi', 'mizore', 'nyx', 'tomoe']), moods = ['idle', 'cut', 'hurt', 'win'];
     const hq = q.get('hero');
     for (const h of (hq ? hq.split(',') : heroes)) for (const m of moods) { const d = document.createElement('div'); d.className = 'por'; d.innerHTML = SB.art.portrait(h, m); document.getElementById('hero').appendChild(cell(d, h + ' ' + m)); }
     const icons = ['fire','earth','air','water','moon','starlight','stardust','bind','clock','retro','mercury','mars','moon-new','moon-waxing-crescent','moon-first-quarter','moon-waxing-gibbous','moon-full','moon-waning-gibbous','moon-third-quarter','moon-waning-crescent']

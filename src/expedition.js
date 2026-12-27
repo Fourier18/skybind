@@ -89,7 +89,7 @@
     }
     try { return SB.sky.effects(skyDay, { baseOnly: !eventsOn }); } catch (e) { return SB.sky.effects(null); }
   }
-  function expFx(exp, sky) { return skyFx(sky === undefined ? skyOf(exp) : sky, !!exp.skyOn); }
+  function expFx(exp, sky) { return skyFx(sky === undefined ? skyOf(exp) : sky, true); }
 
   // ---- roaming ----
   // roamOdds(skyDay, weather, fx?) — fx defaults to the day's full sky effects (events included).
@@ -199,14 +199,15 @@
     const dateKey = o.dateKey || (SB.sky ? SB.sky.todayKey() : U.dateKey());
     const daily = !!o.daily;
     const weather = o.weather || 'mild';
-    // expeditionIndex is 1-based (ui passes expeditionsDone + 1): expedition 1 runs with sky effects off.
+    // expeditionIndex is 1-based (ui passes expeditionsDone + 1). The sky and the weather work on every
+    // expedition, the first included (Joshua, 26 Dec: "whatever the weather is, there should be an effect for it").
     const index = o.expeditionIndex == null ? 2 : +o.expeditionIndex;
     // The daily map is seeded by the date alone (every player gets the same map); storm nodes depend on the weather.
     const seed = U.hash(daily ? 'skybind-daily:' + dateKey : 'skybind-free:' + dateKey + ':' + index + ':' + (o.salt || ''));
     const r = U.rng(seed);
     const steps = buildMap(daily ? 7 : 4, daily, weather, r);
     const firstRun = !!o.firstRun;
-    const skyOn = !firstRun && index >= 2;
+    const skyOn = true;
     // sky event nodes (shooting star, Lunahare, tier 2 guarantees) go on wild nodes, seeded by the date
     let bonusNodes = [];
     if (skyOn && SB.sky) {
@@ -222,7 +223,7 @@
       // extra fields (not in the contract's list, read freely)
       skyKey: o.skyDay && o.skyDay.date ? o.skyDay.date : dateKey,
       weather, firstRun, expeditionIndex: index,
-      skyOn,                                 // plan: sky effects stay off in expedition 1
+      skyOn,                                 // always true since v0.2.0 (kept for saved runs and old readers)
       bonusNodes,                            // [{ node, kind, ... }] sky event nodes on this map (also on each node as node.bonus)
       body: driftBody(o.body),
       deckRating: o.deckRating == null ? null : +o.deckRating,
@@ -301,7 +302,7 @@
     const ids = [];
     if (node.type === 'storm') ids.push(creatureFor('storm', 1));
     // sky event nodes
-    const bonus = exp.skyOn && node.bonus ? node.bonus : null;
+    const bonus = node.bonus || null;
     if (bonus) {
       if (bonus.kind === 'lunahare') ids.push(creatureFor('moon', 1));
       else if (bonus.kind === 'tier2' && SB.LINEAGE_BY_ELEMENT[bonus.element]) ids.push(creatureFor(SB.LINEAGE_BY_ELEMENT[bonus.element], 2));
@@ -366,15 +367,20 @@
     return U.shuffle(deck, r);
   }
 
+  // The first expedition is gentle: every sky and weather effect is on, but power boosts (weather, Moon, events)
+  // help only the player's creatures, never the foes'.
+  function isGentle(exp) { return !!(exp && (exp.firstRun || (exp.expeditionIndex | 0) === 1)); }
   function battleConfig(exp, node, player) {
     node = findNode(exp, node) || node;
     player = player || {};
     const sky = skyOf(exp);
-    const skyOn = exp.skyOn && !!sky;
+    // Runs saved before v0.2.0 may hold skyOn: false; the sky and weather now apply on every expedition.
     const seed = U.hash(exp.seed + ':' + node.id);
     // camp at the gate: the Finisher starts part-charged against the boss
     const me = { leader: player.leader || 'vivi', hp: exp.hp, deck: player.deck || [], finisher: node.type === 'boss' ? HEAL.gateFinisher : 0 };
-    const common = { seed, sky: skyOn ? sky : null, weather: exp.skyOn ? exp.weather : null, player: me, node: node.id, expedition: exp.id };
+    const common = { seed, sky: sky || null, weather: exp.weather || 'mild', player: me, node: node.id, expedition: exp.id };
+    // First expedition: the sky and weather are on, but their power boosts help only the player's side.
+    if (isGentle(exp)) common.gentle = true;
     if (node.type === 'wild' || node.type === 'storm') {
       return Object.assign(common, { mode: 'wild', turnLimit: 5, foe: { wild: wildFoes(exp, node, sky), level: 'wild' }, binds: exp.binds });
     }
@@ -440,18 +446,18 @@
         const fx = expFx(exp);
         let base = REWARD[node.type] || REWARD.wild;
         const wildish = node.type === 'wild' || node.type === 'storm';
-        if (wildish && exp.skyOn) base = Math.round(base * (fx.skyglassMult || 1)); // Darkmoon forms pay double (x4 at a super new moon); eclipses x1.5
+        if (wildish) base = Math.round(base * (fx.skyglassMult || 1)); // Darkmoon forms pay double (x4 at a super new moon); eclipses x1.5
         const hpLeft = Math.max(0, s.hpLeft == null ? exp.hp : s.hpLeft);
         const amount = half(base + REWARD.perHp * hpLeft);
         dust += amount;
         exp.hp = Math.max(1, Math.min(exp.maxHp, hpLeft));
         events.push({ t: 'skyglass', amount, reason: node.type });
-        if (exp.skyOn && node.bonus && node.bonus.kind === 'starfall' && node.bonus.skyglass) {
+        if (node.bonus && node.bonus.kind === 'starfall' && node.bonus.skyglass) {
           dust += node.bonus.skyglass;
           events.push({ t: 'skyglass', amount: node.bonus.skyglass, reason: 'starfall' });
         }
         // recovery: a rival win heals 6; Ophiuchus season heals 2 after every win
-        let heal = (node.type === 'rival' ? HEAL.rivalWin : wildish ? HEAL.wildWin : 0) + (exp.skyOn ? (fx.winHeal || 0) : 0);
+        let heal = (node.type === 'rival' ? HEAL.rivalWin : wildish ? HEAL.wildWin : 0) + (fx.winHeal || 0);
         heal = Math.min(heal, exp.maxHp - exp.hp);
         if (heal > 0 && node.type !== 'boss') { exp.hp += heal; events.push({ t: 'heal', amount: heal, hp: exp.hp, reason: node.type === 'rival' ? 'rival' : 'sky' }); }
         events.push({ t: 'hp', hp: exp.hp });
@@ -518,11 +524,92 @@
     return { id: 'bounty-' + key + '-' + pick.id, date: key, text: pick.text, test: inst => { try { return !!inst && pick.test(inst); } catch (e) { return false; } }, reward };
   }
 
+  // ---- Today's sky, explained: every effect in one plain line with the numbers the game applies ----
+  // skyBrief(skyDay, weatherKind, { gentle, daily, mode: 'any'|'wild'|'rival' }) ->
+  //   { fight: [lines from SB.battle.explain], trip: [lines], catch: [lines], other: [lines], gentle, odds }
+  // A line: { id, icon, cause, effect, text, ... }.
+  function pctS(p) { const v = Math.round(p * 1000) / 10; return (v % 1 ? v.toFixed(1) : String(v)) + '%'; }
+  function elNameLow(el) { return SB.ELEMENTS[el] ? SB.ELEMENTS[el].name.toLowerCase() : String(el || ''); }
+  function line(o) { o.text = o.cause + ': ' + o.effect; return o; }
+  function skyBrief(skyDay, weather, o) {
+    o = o || {};
+    weather = weather || 'mild';
+    const gentle = !!o.gentle, mode = o.mode || 'any';
+    const out = { fight: [], trip: [], catch: [], other: [], gentle: gentle, odds: null };
+    if (SB.battle && SB.battle.effectsFor) {
+      const bfx = SB.battle.effectsFor(mode === 'any' ? 'wild' : mode, skyDay || null, weather, gentle);
+      out.fight = SB.battle.explain(bfx, { sky: skyDay, mode: mode });
+    }
+    if (!skyDay) return out;
+    const fx = skyFx(skyDay, true);
+    const odds = roamOdds(skyDay, weather, fx);
+    out.odds = odds;
+    // who roams
+    const byEl = {};
+    LINEAGE_IDS.forEach(l => { const el = SB.LINEAGES[l].element; byEl[el] = (byEl[el] || 0) + (odds[l] || 0); });
+    const els = Object.keys(byEl).sort((a, b) => byEl[b] - byEl[a]);
+    const top = els[0], even = Math.abs(byEl[els[0]] - byEl[els[els.length - 1]]) < 0.005;
+    const why = [];
+    const moonEl = skyDay.roamElement, wEl = SB.weather && SB.weather.favours ? SB.weather.favours(weather) : null;
+    if (moonEl) why.push('the Moon\u2019s stars');
+    if (wEl) why.push('the ' + (SB.weather && SB.weather.name ? SB.weather.name(weather) : weather).toLowerCase());
+    if (fx.roamElement) why.push('the festival');
+    out.trip.push(line({ id: 'roam', icon: even ? 'starlight' : top, cause: 'Wild creatures',
+      effect: even ? 'every element roams evenly (' + pctS(byEl[top]) + ' each)' : els.filter(e => byEl[e] > 0).map(e => elNameLow(e) + ' ' + pctS(byEl[e])).join(', ') + (why.length ? ' (' + (why.length > 1 ? why.slice(0, -1).join(', ') + ' and ' + why[why.length - 1] : why[0]) + ')' : ''), odds: byEl }));
+    if (odds.storm) out.trip.push(line({ id: 'voltjay', icon: 'air', cause: weather === 'storm' ? 'Storm' : 'Sky events', effect: 'Voltjay roams (' + pctS(odds.storm) + ' of wild creatures)' + (weather === 'storm' ? ', and storm fronts sit on the map' : '') }));
+    if (odds.moon) out.trip.push(line({ id: 'lunahare', icon: 'moon', cause: fx.full >= 2 ? 'Supermoon' : fx.full ? 'Full Moon' : 'Sky events', effect: 'Lunahare roams (' + pctS(odds.moon) + ' of wild creatures)' }));
+    const t2 = Math.min(ODDS.tier2Max, ODDS.tier2 * (fx.rareMult || 1));
+    if ((fx.rareMult || 1) > 1) out.trip.push(line({ id: 'tier2', icon: 'starlight', cause: fx.full ? (fx.full >= 2 ? 'Supermoon' : 'Full Moon') : 'Sky events', effect: 'tier 2 wild creatures are ' + pctS(t2) + ' of the rest (usually ' + pctS(ODDS.tier2) + ')' }));
+    if ((fx.skyglassMult || 1) !== 1) out.trip.push(line({ id: 'glass', icon: 'skyglass', cause: fx.newMoon ? (fx.newMoon >= 2 ? 'Super new Moon' : 'New Moon') : 'Sky events', effect: 'wild wins pay x' + (+fx.skyglassMult.toFixed(2)) + ' Skyglass (' + Math.round(REWARD.wild * fx.skyglassMult) + ' in place of ' + REWARD.wild + ', before the health bonus)' }));
+    (fx.nodes || []).forEach((n, i) => {
+      const b = Object.assign({}, n);
+      if (b.kind === 'starfall' && o.daily === false) b.skyglass = Math.round(b.skyglass / 2);
+      const t = BONUS_TEXT[b.kind] ? BONUS_TEXT[b.kind](b) : b.kind;
+      const k = t.indexOf(': ');
+      out.trip.push(line({ id: 'node' + i, icon: 'starlight', cause: k > 0 ? t.slice(0, k) : 'Sky event', effect: (k > 0 ? t.slice(k + 2) : t) + ' (a marked star on the map)' }));
+    });
+    if (fx.winHeal || fx.shrineHeal) out.trip.push(line({ id: 'heal', icon: 'con-ophiuchus', cause: 'Ophiuchus season', effect: [fx.winHeal ? 'every win heals ' + fx.winHeal + ' more' : '', fx.shrineHeal ? 'shrines heal ' + (HEAL.shrine + fx.shrineHeal) + ' (usually ' + HEAL.shrine + ')' : ''].filter(Boolean).join('; ') }));
+    if ((fx.driftMergeMult || 1) < 1) out.trip.push(line({ id: 'driftcost', icon: 'skyglass', cause: 'Eclipse', effect: 'Drift merges in the Observatory cost ' + (fx.driftMergeMult === 0.5 ? 'half' : 'x' + fx.driftMergeMult) }));
+    if (fx.marks && fx.marks.length) {
+      const nm = fx.marks.map(id => (SB.sky && SB.sky.markLabel ? SB.sky.markLabel(id) : id)).join(', ');
+      out.catch.push(line({ id: 'mark', icon: 'bind', cause: 'Sky mark', effect: 'every catch today keeps the ' + nm + ' mark' + (fx.marks.length > 1 ? 's' : '') + ' for good: +' + ((SB.cards && SB.cards.MARK_GUARD) || 1) + ' guard in every fight' + (gentle ? '' : ' (wild creatures met today carry it too)') }));
+    }
+    // the two halves catches carry, and who is Season-true / Star-true today
+    const body = driftBody(o.body);
+    const hv = SB.sky && SB.sky.halves ? SB.sky.halves(skyDay, body) : null;
+    if (hv) {
+      const lab = x => (SB.sky.label ? SB.sky.label(x) : x);
+      const bn = body === 'sun' ? 'Sun' : 'Moon';
+      out.catch.push(line({ id: 'halves', icon: hv.star, cause: 'Today\u2019s catches', effect: 'Season Sign ' + lab(hv.season) + ' and Star Sign ' + lab(hv.star) + ', taken from the ' + bn }));
+      const trues = [];
+      LINEAGE_IDS.forEach(l => {
+        const t = SB.sky.isTrue(l, hv), L = SB.LINEAGES[l];
+        if (t.seasonTrue || t.starTrue) trues.push({ l, t, L });
+      });
+      if (trues.length) trues.forEach(x => out.catch.push(line({ id: 'true-' + x.l, icon: x.l, cause: x.L.name + ' line', effect: 'a catch today is ' + (x.t.seasonTrue && x.t.starTrue ? 'Season-true and Star-true: a Drift form on its own' : (x.t.seasonTrue ? 'Season-true' : 'Star-true') + ': merge it with a ' + (x.t.seasonTrue ? 'Star-true' : 'Season-true') + ' one for its Drift form') })));
+      else {
+        let best = null;
+        if (SB.sky.nextWindow) LINEAGE_IDS.forEach(l => ['star', 'season'].forEach(half => {
+          const w = SB.sky.nextWindow(l, half, skyDay.date, body);
+          if (w && (!best || w.start < best.w.start)) best = { l, half, w };
+        }));
+        out.catch.push(line({ id: 'true-none', icon: 'starlight', cause: 'Drift halves', effect: 'no line is Season-true or Star-true today' + (best ? '; next: ' + SB.LINEAGES[best.l].name + ' ' + (best.half === 'star' ? 'Star' : 'Season') + '-true from ' + U.shortDate(best.w.start) : '') }));
+      }
+    }
+    // planets with nothing to do today
+    const busy = {};
+    if (skyDay.retro) Object.keys(skyDay.retro).forEach(k => { if (skyDay.retro[k] && (k === 'mercury' || k === 'mars')) busy[k] = true; });
+    (skyDay.events || []).forEach(e => { const t = (e.name + ' ' + (e.id || '')).toLowerCase(); (skyDay.planets || []).forEach(p => { if (t.indexOf(String(p.name).toLowerCase()) >= 0) busy[String(p.name).toLowerCase()] = true; }); });
+    const idle = (skyDay.planets || []).filter(p => !busy[String(p.name).toLowerCase()]).map(p => p.name);
+    if (idle.length) out.other.push(line({ id: 'planets', icon: 'starlight', cause: idle.join(', '), effect: 'no effect today. A planet changes play only when it turns around (retrograde), stands still, or meets another planet' }));
+    return out;
+  }
+
   SB.expedition = {
     create, choices, enter, battleConfig, roamOdds, rivalDeck, shrineOptions, finishNode, end, bounty,
     secondWindCost(exp) { const n = exp.secondWinds || 0; return n < SECOND_WIND.length ? SECOND_WIND[n] : null; },
     node: findNode,
-    REWARD, BINDS, KEEP_MAX, SECOND_WIND, ODDS, HEAL, EARLY_STEPS, DECK_MULT, MAP, skyFx
+    REWARD, BINDS, KEEP_MAX, SECOND_WIND, ODDS, HEAL, EARLY_STEPS, DECK_MULT, MAP, skyFx, isGentle, skyBrief
   };
 })(globalThis.SB = globalThis.SB || {});
 if (typeof module !== 'undefined') module.exports = globalThis.SB;

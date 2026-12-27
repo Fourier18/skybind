@@ -175,13 +175,15 @@
 .sb-cutin .ci-slash { position: absolute; left: -20%; right: -20%; top: 46%; height: 10px; background: #FFFFFF; transform: rotate(-6deg); box-shadow: 0 0 0 3px #FFC93C, 0 0 18px #FFFFFF; }
 .sb-cutin .ci-hero { position: absolute; bottom: -8%; height: 128%; aspect-ratio: 200 / 260; left: 2%;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%); }
-.sb-cutin .ci-hero img, .sb-cutin .ci-hero svg, .sb-cutin .ci-hero canvas { width: 100%; height: 100%; display: block; }
-.sb-cutin .ci-name { position: absolute; right: 4%; left: 40%; top: 50%; transform: translateY(-50%); text-align: right;
-  font-family: 'Dela Gothic One', 'Arial Black', sans-serif; font-weight: 400; color: #FFFFFF; line-height: 1.05; letter-spacing: 0.02em;
+.sb-cutin .ci-hero img, .sb-cutin .ci-hero svg, .sb-cutin .ci-hero canvas { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 12%; }
+.sb-cutin .ci-hero { -webkit-mask-image: radial-gradient(50% 50% at 50% 46%, #000 56%, transparent 100%); mask-image: radial-gradient(50% 50% at 50% 46%, #000 56%, transparent 100%);
+  filter: drop-shadow(0 0 10px var(--ci, #FF2FB3)); }
+.sb-cutin .ci-name { position: absolute; right: 8%; left: 40%; top: 50%; transform: translateY(-50%); text-align: right;
+  font-family: 'Dela Gothic One', 'Arial Black', sans-serif; font-weight: 400; color: #FFFFFF; line-height: 1.25; letter-spacing: 0.02em;
   text-shadow: 3px 3px 0 #140A33, -2px -2px 0 #140A33, 2px -2px 0 #140A33, -2px 2px 0 #140A33, 0 0 16px var(--ci, #FF2FB3); }
 .sb-cutin .ci-name small { display: block; font-family: 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', sans-serif; font-weight: 800; color: #FFC93C; letter-spacing: 0.1em; }
 .sb-cutin.flip .ci-hero { left: auto; right: 4%; transform: scaleX(-1); }
-.sb-cutin.flip .ci-name { left: 4%; right: 42%; text-align: left; }
+.sb-cutin.flip .ci-name { left: 8%; right: 42%; text-align: left; }  /* 8%: room for the skew and the 1.06 pop */
 
 @media (prefers-reduced-motion: reduce) {
   .card.bindable::after { animation: none; opacity: 1; }
@@ -189,3 +191,16 @@
   .card .c-prev { animation: none; }
 }
 .sb-reduced .card.bindable::after, .sb-reduced .card.size-lane.kind-creature .c-art img, .sb-reduced .card .c-prev { animation: none; }
+
+/* ---------- heroine portraits (SB.art.portrait): an image cropped by the HERO_CROP table in art.js ---------- */
+.hp { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; container-type: size;
+  background: #10093A; background: radial-gradient(90% 80% at 50% 30%, color-mix(in srgb, var(--hc, #FF2FB3) 55%, #1A0F55) 0%, #10093A 70%, #060820 100%); }
+.hp > .hp-img { display: block; pointer-events: none; -webkit-user-drag: none; }
+.hp-full > .hp-img, .hp-tall > .hp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.hp-tall > .hp-img { object-fit: cover; }
+.hp > .hp-zoom { position: absolute; left: 50%; top: var(--t, 34%); max-width: none; height: auto;
+  width: calc(var(--z, 3) * 100%); width: calc(var(--z, 3) * 100cqmin); transform: translate(calc(-1 * var(--x, 50%)), calc(-1 * var(--y, 15%)));
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10%, #000 90%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 10%, #000 90%, transparent 100%); }
+.hp-m-hurt > .hp-img { filter: saturate(.7) brightness(.82) hue-rotate(-8deg); }
+.hp-m-win > .hp-img { filter: saturate(1.15) brightness(1.08); }
+.hp-m-cut > .hp-img { filter: saturate(1.2) contrast(1.05); }

@@ -220,12 +220,12 @@ for (let i = 0; i < 200; i++) {
   walk(ex, r, nd => {
     if (nd.type === 'shrine') { E.finishNode(ex, nd, 'heal'); return; }
     const cfg = E.battleConfig(ex, nd, { leader: 'vivi', deck });
-    if (cfg.mode === 'wild') { wild++; if (wild <= 3 && cfg.foe.wild.some(w => w.cardId === 'ramspark')) rams++; if (cfg.sky !== null || cfg.weather !== null) firstOk = false; }
+    if (cfg.mode === 'wild') { wild++; if (wild <= 3 && cfg.foe.wild.some(w => w.cardId === 'ramspark')) rams++; if (!cfg.sky || !cfg.weather || !cfg.gentle) firstOk = false; }
     E.finishNode(ex, nd, { result: 'win', hpLeft: ex.hp, bound: [] });
   });
   if (rams < 2) firstOk = false;
 }
-check('first run: 2 Ramsparks in the first 3 wild fights; sky and weather off', firstOk);
+check('first run: 2 Ramsparks in the first 3 wild fights; sky and weather on (gentle: boosts help the player only)', firstOk);
 
 let t2 = 0, t1 = 0, t2f = 0, t1f = 0, luna = 0, lunaFull = 0, storm = 0, stormNodes = 0, foeCountOk = true, halvesOk = true;
 for (let i = 0; i < 365; i++) {

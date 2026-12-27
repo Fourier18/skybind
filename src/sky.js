@@ -404,7 +404,7 @@
 
   // ---------- event builders ----------
   function mkEvent(o) {
-    return Object.assign({ id: '', kind: '', name: '', text: '', start: '', end: '', peak: '', effects: {}, mark: null, rank: RANK[o.kind] || 10, major: (RANK[o.kind] || 10) >= 45, banner: null, wildBanner: null, aoi: null }, o);
+    return Object.assign({ id: '', kind: '', name: '', text: '', start: '', end: '', peak: '', effects: {}, mark: null, rank: RANK[o.kind] || 10, major: (RANK[o.kind] || 10) >= 45, banner: null, wildBanner: null, reading: null }, o);
   }
 
   // Every builder takes one calendar month (Y, M 1-12) and returns the events whose peak date falls in it.
@@ -485,19 +485,19 @@
         out.push(mkEvent({ id: 'fullmoon-' + peakKey, kind: 'fullmoon', name: 'Full Moon: the ' + name, moonName: name, start: s, end: e, peak: iso(x.ms), peakKey, detail,
           effects: { full: 1 },
           text: 'Full Moon: Moon cards +2 power, tier 2 creatures roam twice as often, and Lunahare walks the paths.',
-          aoi: 'The ' + name + ' is up. Moon cards run 2 stronger, and rarer creatures wander close to the dome.' }));
+          reading: 'Tonight\u2019s headliner: the ' + name + '! Moon cards run 2 stronger, and rarer creatures wander close to the dome.' }));
         if (blue) {
           out.push(mkEvent({ id: 'bluemoon-' + peakKey, kind: 'bluemoon', name: 'Blue Moon', start: s, end: e, peak: iso(x.ms), peakKey, detail, mark: 'bluemoon',
             effects: { full: 1, rareMult: 1.5, spawn: { lunahare: 0.05 } },
             banner: 'Blue Moon: catches carry the Blue Moon mark',
             text: 'Blue Moon, the second full Moon this month: Lunahare roams twice as often and every catch carries the Blue Moon mark.',
-            aoi: 'A second full Moon in one month. Lunahare is everywhere tonight, and every catch keeps a blue glint.' }));
+            reading: 'An encore: a second full Moon in one month! Lunahare is everywhere tonight, and every catch keeps a blue glint.' }));
         }
       } else {
         out.push(mkEvent({ id: 'newmoon-' + peakKey, kind: 'newmoon', name: 'New Moon', start: s, end: e, peak: iso(x.ms), peakKey, detail,
           effects: { newMoon: 1 },
           text: 'New Moon: wild creatures come as Darkmoon forms, +1 power and worth double Skyglass.',
-          aoi: 'New Moon. Darkmoon forms roam the paths: 1 power stronger, and worth double Skyglass.' }));
+          reading: 'Lights down, it\u2019s a New Moon. Darkmoon forms roam the paths: 1 power stronger, and worth double Skyglass.' }));
       }
       if (km < SUPERMOON_KM) {
         const ss = U.addDays(peakKey, -1), se = U.addDays(peakKey, 1);
@@ -507,12 +507,12 @@
             effects: { full: 2, nodes: [{ kind: 'lunahare' }] },
             banner: 'Supermoon: Moon cards +4 power',
             text: 'Supermoon: full Moon effects doubled (Moon cards +4 power, tier 2s three times as common), and one map node holds a Lunahare.',
-            aoi: 'A full Moon at perigee, ' + Math.round(km).toLocaleString('en-US') + ' km away. Moon cards are twice as strong, and a Lunahare waits on the map.' })
+            reading: 'Front row: a full Moon at perigee, ' + Math.round(km).toLocaleString('en-US') + ' km away. Moon cards are twice as strong, and a Lunahare waits on the map.' })
           : mkEvent({ id: 'supermoon-' + peakKey, kind: 'supermoon', name: 'Super New Moon', phase: 'new', start: sk.start, end: sk.end, peak: iso(x.ms), peakKey, detail, mark: 'supermoon',
             effects: { newMoon: 2, nodes: [{ kind: 'darkelder' }] },
             banner: 'Super new moon: wild creatures +1 guard',
             text: 'Super New Moon: Darkmoon forms gain +1 guard too and pay four times the Skyglass, and one map node holds a tier 2 Darkmoon elder.',
-            aoi: 'A new Moon at perigee. The Darkmoon forms are bigger than ever, and they pay four times the Skyglass.' }));
+            reading: 'A new Moon at perigee, the darkest stage of all. Darkmoon forms are bigger than ever and pay four times the Skyglass.' }));
       }
     });
     return out.filter(e => touches(e, R));
@@ -527,7 +527,7 @@
         effects: { driftMergeMult: 0.5, rareMult: 1.5, skyglassMult: 1.5, spawn: e.kind === 'lunar' ? { lunahare: 0.05 } : {} },
         banner: 'Eclipse: catches carry the eclipse mark',
         text: nm + ': every catch carries the eclipse mark, Drift merges cost half, and wild fights pay 50% more Skyglass.',
-        aoi: null });
+        reading: null });
     });
   }
 
@@ -544,7 +544,7 @@
         start: U.addDays(k, -1), end: U.addDays(k, 1), peak: iso(ms), peakKey: k, mark: f.kind, effects: fx,
         banner: f.fest + ': ' + elLow(el) + ' +1 power, open with 5',
         text: f.fest + ' (3 days): ' + elLow(el) + ' creatures +1 power in every fight, both sides open with 5 cards, ' + SB.LINEAGES[SB.LINEAGE_BY_ELEMENT[el]].name + ' creatures roam more' + (el === 'air' ? ', Voltjay rides the wind' : '') + ', and catches carry the ' + f.kind + ' mark.',
-        aoi: 'The Sun enters ' + possessive(signName(f.sign)) + ' season today. The ' + f.fest + ' runs three days: ' + elLow(el) + ' creatures are 1 stronger in every fight.' });
+        reading: 'Curtain up on ' + possessive(signName(f.sign)) + ' season! The ' + f.fest + ' runs three days: ' + elLow(el) + ' creatures are 1 stronger in every fight.' });
     }).filter(Boolean);
   }
 
@@ -569,7 +569,7 @@
         effects: { strikeBonus: 1, nodes: [{ kind: 'starfall', skyglass: bonus, shower: sh.id }] },
         banner: sh.name + ': Skyfall Shard +1 damage',
         text: sh.name + ' peak: Skyfall Shard deals 1 more damage, a shooting-star node pays ' + bonus + ' extra Skyglass' + (dark ? ' under a dark Moon' : '') + ', and catches carry the meteor mark. The Moon is ' + Math.round(lit * 100) + '% lit at the peak' + (dark ? '.' : ', so only the bright ones show.'),
-        aoi: 'The ' + sh.name + ' peak tonight with the Moon ' + Math.round(lit * 100) + '% lit. ' + (dark ? 'A dark sky: the shooting-star node pays ' + bonus + ' Skyglass.' : 'The Moon washes out the faint ones, but the shooting-star node still pays ' + bonus + ' Skyglass.') });
+        reading: 'Showtime: the ' + sh.name + ' peak tonight, Moon ' + Math.round(lit * 100) + '% lit. ' + (dark ? 'Dark sky: the shooting star pays ' + bonus + ' Skyglass.' : 'Bright Moon, but the shooting star still pays ' + bonus + ' Skyglass.') });
     }).filter(Boolean);
   }
 
@@ -616,7 +616,7 @@
           else { fx = { power: { [el]: 1 } }; ban = nm + ' stands still: ' + elLow(el) + ' +1 power'; eff = elLow(el) + ' creatures +1 power in every fight today'; }
           out.push(mkEvent({ id: 'station-' + d + '-' + p.id, kind: 'station', body: p.id, retro: st.retro, name: nm + ' turns ' + turn, start: d, end: d, peak: iso(st.ms), peakKey: d,
             effects: fx, banner: ban, text: nm + ' turns ' + turn + ': ' + eff + '.',
-            aoi: nm + ' stands still against the stars and turns ' + turn + ' today. For one day ' + eff + '.' }));
+            reading: 'A plot twist: ' + nm + ' stands still against the stars and turns ' + turn + ' today. For one day ' + eff + '.' }));
         }
       }
     });
@@ -666,7 +666,7 @@
             start, end, peak: noonIso(peakKey), peakKey, sep: +min.toFixed(2),
             effects: { nodes: [{ kind: 'tier2', element: eb, body: p2 }] },
             text: 'The Moon passes ' + min.toFixed(1) + '\u00b0 from ' + PNAME[p2] + ': one map node holds a tier 2 ' + elLow(eb) + ' creature.',
-            aoi: 'The Moon slips ' + min.toFixed(1) + ' degrees from ' + PNAME[p2] + '. A tier 2 ' + elLow(eb) + ' creature is waiting somewhere on the map.' }));
+            reading: 'Surprise guest! The Moon slips ' + min.toFixed(1) + ' degrees from ' + PNAME[p2] + ', and a tier 2 ' + elLow(eb) + ' creature waits on the map.' }));
         } else {
           const power = {}; power[ea] = 1; power[eb] = 1;
           const els = ea === eb ? elLow(ea) : elLow(ea) + ' and ' + elLow(eb);
@@ -675,7 +675,7 @@
             effects: { power },
             banner: PNAME[p1] + ' meets ' + PNAME[p2] + ': ' + els + ' +1 power',
             text: PNAME[p1] + ' and ' + PNAME[p2] + ' within ' + min.toFixed(1) + '\u00b0: ' + els + ' creatures +1 power in every fight, and catches carry the conjunction mark.',
-            aoi: PNAME[p1] + ' and ' + PNAME[p2] + ' stand ' + min.toFixed(1) + ' degrees apart. ' + els[0].toUpperCase() + els.slice(1) + ' creatures run 1 stronger while they meet.' }));
+            reading: 'A duet: ' + PNAME[p1] + ' and ' + PNAME[p2] + ' stand ' + min.toFixed(1) + ' degrees apart. ' + els[0].toUpperCase() + els.slice(1) + ' creatures run 1 stronger while they meet.' }));
         }
       }
     });
@@ -691,7 +691,7 @@
       effects: { shrineHeal: 4, winHeal: 2 },
       banner: 'Ophiuchus season: every win heals 2',
       text: 'The Sun among the Serpent Bearer\u2019s stars: every expedition win heals 2, shrines heal 12, and catches carry the Ophiuchus mark.',
-      aoi: 'The Sun stands among the Serpent Bearer\u2019s stars. The healer\u2019s season: wins heal 2, shrines heal 12, and a thirteenth lineage stirs in its sleep.' })];
+      reading: 'A rare act: the Sun stands among the Serpent Bearer\u2019s stars. The healer\u2019s season: wins heal 2, shrines heal 12, and a thirteenth lineage stirs in its sleep.' })];
   }
 
   // ---------- caches: one chunk per calendar month (about 5 ms of searches), kept in memory and in
@@ -786,11 +786,11 @@
     if (d.forced.full) {
       ev = ev.filter(e => !(e.kind === 'newmoon' || (e.kind === 'supermoon' && e.phase === 'new')));
       if (!ev.some(e => e.kind === 'fullmoon')) ev.push(mkEvent({ id: 'fullmoon-test-' + d.date, kind: 'fullmoon', name: 'Full Moon (test)', start: d.date, end: d.date, peak: d.at, peakKey: d.date, test: true, effects: { full: 1 },
-        text: 'Full Moon: Moon cards +2 power, tier 2 creatures roam twice as often, and Lunahare walks the paths.', aoi: 'A full Moon, by the test settings. Moon cards run 2 stronger.' }));
+        text: 'Full Moon: Moon cards +2 power, tier 2 creatures roam twice as often, and Lunahare walks the paths.', reading: 'A full Moon, by the test settings. Moon cards run 2 stronger.' }));
     } else if (d.forced.new) {
       ev = ev.filter(e => !(e.kind === 'fullmoon' || e.kind === 'bluemoon' || (e.kind === 'supermoon' && e.phase === 'full')));
       if (!ev.some(e => e.kind === 'newmoon')) ev.push(mkEvent({ id: 'newmoon-test-' + d.date, kind: 'newmoon', name: 'New Moon (test)', start: d.date, end: d.date, peak: d.at, peakKey: d.date, test: true, effects: { newMoon: 1 },
-        text: 'New Moon: wild creatures come as Darkmoon forms, +1 power and worth double Skyglass.', aoi: 'A new Moon, by the test settings. Darkmoon forms roam the paths.' }));
+        text: 'New Moon: wild creatures come as Darkmoon forms, +1 power and worth double Skyglass.', reading: 'A new Moon, by the test settings. Darkmoon forms roam the paths.' }));
     }
     d.events = ev.sort((a, b) => b.rank - a.rank);
     return d;
@@ -955,41 +955,41 @@
     return { text: pick.text + ' in ' + fmtIn(pick.ms - nowMs), at: iso(pick.ms) };
   }
 
-  // Dr. Aoi describes the game's day. Never advice.
+  // Vivi, the troupe's astrologer-showwoman, reads the game's day like a show bill. A description, never advice.
   function reading(d) {
     if (!d) return '';
     const mStar = conName(d.moon.star), mSeason = signName(d.moon.season);
     const el = d.discountElement && SB.ELEMENTS[d.discountElement] ? SB.ELEMENTS[d.discountElement].name : 'Nothing';
     const lin = d.roamElement && SB.LINEAGE_BY_ELEMENT[d.roamElement] ? SB.LINEAGES[SB.LINEAGE_BY_ELEMENT[d.roamElement]].name : 'Every';
-    const r = U.rng(U.hash('aoi:' + d.date));
-    const pre = 'Dr. Aoi: ';
+    const r = U.rng(U.hash('vivi:' + d.date));
+    const pre = 'Vivi: ';
     // the biggest event of the day leads (eclipses keep their own lines below)
-    const top = (d.events || []).filter(e => e.aoi && e.rank >= RANK.ophiuchus && e.kind !== 'eclipse').sort((a, b) => b.rank - a.rank)[0];
-    if (top && !d.eclipse) return pre + top.aoi;
+    const top = (d.events || []).filter(e => e.reading && e.rank >= RANK.ophiuchus && e.kind !== 'eclipse').sort((a, b) => b.rank - a.rank)[0];
+    if (top && !d.eclipse) return pre + top.reading;
     if (d.eclipse) {
       return pre + (d.eclipse.kind === 'solar'
-        ? (d.eclipse.subtype === 'annular' ? 'An' : 'A') + ' ' + d.eclipse.subtype + ' solar eclipse today. The Moon slides across the Sun, every catch keeps the eclipse mark, and Drift merges cost half.'
-        : 'A ' + d.eclipse.subtype + ' lunar eclipse today. Earth\'s shadow brushes the Moon among the stars of ' + mStar + ', and every catch keeps the eclipse mark.');
+        ? 'The big show: ' + (d.eclipse.subtype === 'annular' ? 'an' : 'a') + ' ' + d.eclipse.subtype + ' solar eclipse today! The Moon slides across the Sun, every catch keeps the eclipse mark, and Drift merges cost half.'
+        : 'The big show: a ' + d.eclipse.subtype + ' lunar eclipse today! Earth\'s shadow brushes the Moon among the stars of ' + mStar + ', and every catch keeps the eclipse mark.');
     }
     if (d.moon.isFull) return pre + U.pick([
-      'Full Moon among the stars of ' + mStar + '. Moon cards run strong, and rare creatures wander closer to the dome.',
-      'The Moon is full and bright over ' + mStar + '. Rare wild ones are out, and Moon cards gain 2 power.'
+      'Full Moon among the stars of ' + mStar + ', and what a stage! Moon cards run strong, and rare creatures wander closer to the dome.',
+      'The Moon is full and bright over ' + mStar + '. Rare wild ones take the stage, and Moon cards gain 2 power.'
     ], r);
     if (d.moon.isNew) return pre + U.pick([
-      'New Moon. The wild ones come as Darkmoon forms tonight: 1 power stronger, and worth double Skyglass.',
-      'A dark sky with no Moon to see. Darkmoon forms roam the paths, tougher than usual and worth twice the Skyglass.'
+      'Lights down: New Moon. The wild ones come as Darkmoon forms tonight, 1 power stronger and worth double Skyglass.',
+      'No Moon on stage tonight. Darkmoon forms roam the paths, tougher than usual and worth twice the Skyglass.'
     ], r);
-    if (d.retro.mercury) return pre + 'Mercury is walking backwards against the stars. Every duel draws one card from the bottom of the deck on turn 3.';
+    if (d.retro.mercury) return pre + 'Mercury walks backwards against the stars, my favourite trick. Every duel draws one card from the bottom of the deck on turn 3.';
     if (d.retro.mars) return pre + U.pick([
-      'Mars is in retreat. Strike tactics turn into shields and heals until it turns direct.',
+      'Mars takes a bow and steps back. Strike tactics turn into shields and heals until it turns direct.',
       'Mars is moving backwards through ' + conName(d.planets[2].star) + '. Strikes protect instead of hit while it lasts.'
     ], r);
-    if (d.moon.star === 'ophiuchus') return pre + 'The Moon crosses Ophiuchus, the Serpent Bearer. No element costs less, and every lineage roams evenly.';
+    if (d.moon.star === 'ophiuchus') return pre + 'The Moon crosses Ophiuchus, the Serpent Bearer, the act most charts forget. No element costs less, and every lineage roams evenly.';
     if (d.ophiuchus && d.ophiuchus.sunIn) return pre + 'The Sun stands among the Serpent Bearer\'s stars. A thirteenth lineage stirs in its sleep.';
     const sun = 'Sun in ' + possessive(signName(d.sun.season)) + ' season, among the stars of ' + conName(d.sun.star);
     return pre + U.pick([
-      'The Moon walks among the stars of ' + mStar + '. ' + el + ' costs 1 less Starlight, and the ' + lin + ' lineage roams most.',
-      'Moon in ' + possessive(mSeason) + ' season but among the stars of ' + mStar + '. The two zodiacs disagree again, and ' + el.toLowerCase() + ' runs cheap.',
+      'Tonight the Moon plays the stars of ' + mStar + '. ' + el + ' costs 1 less Starlight, and the ' + lin + ' lineage roams most.',
+      'Moon in ' + possessive(mSeason) + ' season but among the stars of ' + mStar + ': the two zodiacs argue again, and ' + el.toLowerCase() + ' runs cheap.',
       'A ' + d.moon.phaseName + ' Moon over ' + mStar + ', ' + Math.round(d.moon.lit * 100) + '% lit. ' + lin + ' creatures are out in numbers.',
       sun + '. Tonight the Moon lights ' + mStar + ', and ' + el.toLowerCase() + ' cards cost 1 less.'
     ], r);

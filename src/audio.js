@@ -1,24 +1,38 @@
-/* Skybind audio (agent E). Every sound is original and synthesised in code with the Web Audio API: no samples,
-   no files, no network.
+/* Skybind audio (agent E; music replaced in v0.2.0). Every sound is original and made in code with the Web Audio API:
+   no recordings, no files, no network, and no voices of any kind (no choir, vocals, vocal chops or "aah" pads).
 
-   Music: each track is a scored arrangement (sections, chords, melodies, drum patterns) rendered ONCE to an
-   AudioBuffer with an OfflineAudioContext the first time it is needed (home first, then the rest in the
-   background). Scheduling is chunked: the offline render suspends every 4 bars and the next 4 bars are scheduled
-   then, so the main thread is never busy for long. The render runs past the loop end; the tail is folded back
-   onto the start, so reverb and delay tails wrap and the loop point is seamless. Playback is one looping buffer
-   per track with crossfades.
+   Music: the four owner-approved instrumental clips from samples/music, built by SB.musicEngine (music-engine.js,
+   generated from src/music/). Each clip is synthesised once per session the first time it is needed, kept as 16-bit
+   PCM, and played as one looping AudioBufferSourceNode: the intro plays once, then the body loops between two bar
+   lines (a 30 ms equal-power crossfade is baked in before the loop end, so the native loop is seamless).
 
-   Tracks (all original):
-     home     "Skyline"   E major, 148 BPM, anime-opening J-pop, 24 bars (intro 4, verse 8, pre 4, hook 8)
-     map      "Starpath"  G minor, 150 BPM, eurobeat, 24 bars (intro 4, verse 8, hook 8, bridge 4)
-     battle / capricorn  "Horn of the Goat Star"  D minor, 172 BPM, symphonic metal, 32 bars
-                          (intro 4, verse 8, pre 4, hook 8, solo 8). Every season but Aquarius uses it.
-     battle / aquarius   "Waterbearer Drop"       F minor / Ab major, 160 BPM, future bass, 32 bars
-                          (intro 4, verse 8, build 4, drop 8, drop B 8)
-   Layers: dawn (32nd hats + rising synth, 8 bars, tempo-locked to the battle track), clock warn (16th hats,
-   2 bars, tempo-locked), storm (rain + thunder, 20 s, free-running).
+   Screen -> clip map (from the calls ui.js makes):
+     music('home') / ('map') / ('observatory') on home, map, shrine, observatory, deck, settings, odds, album
+                                                      -> pop     "Skyline Promise"     modern pop, 120 BPM
+     music('battle') in a wild, rival or friend fight (and the tutorial fight)
+                                                      -> metal   "Thunderhead Charge"  heavy metal, 168 BPM
+     music('battle') in the boss fight (Tomoe)        -> jmetal  "Crimson Eclipse"     J-metal, 190 BPM
+     the first-launch tutorial screen (the opening), the expedition results screen, and a won fight (sfx('win')
+     during a battle switches to it for the victory panel)
+                                                      -> jpop    "Starlit Overture"    J-pop, 150 BPM
+   The fight type is read from SB.ui.battle.mode (set by ui.js just before it calls music('battle')), the screen from
+   SB.ui.cur.screen; music(id, { mode }) and music('victory' | 'opening' | 'results') also work directly.
 
-   Live graph: track buffers -> track gain -> music gain -> duck -> compressor -> master -> speakers
+   Rendering: lazily, one clip at a time. The first tap (init) renders the clip the next screen asks for; while a
+   clip renders, the previous one keeps playing (or there is silence). The others render afterwards in idle time,
+   never starting while a fight is on screen. The JS-heavy work (notes, strings, drums, mastering) runs in a blob
+   Worker (without Workers, e.g. under a strict CSP, all of it runs on the main thread); the main thread only builds
+   the OfflineAudioContext graphs and schedules nodes, with yields. In silence (the first clip) the three segments of
+   a clip render in parallel; with music already playing they render one at a time (about a third of the peak
+   memory and shorter main-thread tasks, ~1.6x the time). Headless Chrome, 4x CPU throttle, idle machine: 4-5 s per
+   clip in parallel, 7-8.5 s one at a time, longest main-thread task from the music ~130 ms / ~65 ms.
+   Memory: 16-bit PCM of all four clips ~27 MB (the clips are cut at their loop end, so the outros are not kept),
+   plus one float AudioBuffer for the clip that is playing (<= 15.5 MB; two during a 0.6 s crossfade), instead of
+   ~70 MB for four float clips. Converting PCM to an AudioBuffer takes a few ms per chunk, with yields.
+   Layers: dawn (32nd hats + rising synth, 8 bars) and clock warning (16th hats + tick, 2 bars), tempo-locked to the
+   battle clip; storm (rain + thunder, 20 s, free-running).
+
+   Live graph: clip buffer -> clip gain -> music gain -> duck -> compressor -> master -> speakers
                sfx voices -> sfx gain ------------------------------^
    Safe in Node and before init(): every call is a silent no-op until a tap has called init(). */
 (function (SB) {
@@ -83,12 +97,6 @@
   // smallest midi note >= lo with pitch class pc
   function rootIn(pc, lo) { return lo + ((pc - lo) % 12 + 12) % 12; }
   // close voicing: every chord tone placed in [lo, lo+12), sorted (smooth voice leading for free)
-  function cv(ch, lo) {
-    const out = [];
-    for (const i of ch.iv) { const n = rootIn((ch.root + i) % 12, lo); if (out.indexOf(n) < 0) out.push(n); }
-    return out.sort((a, b) => a - b);
-  }
-  function chordAt(I, step) { let c = I.ch[0].c; for (const x of I.ch) if (x.s <= step) c = x.c; return c; }
 
   // ===================================================================================================
   // DSP made in plain JS: drum one-shots, noise, impulse response, shaper curves (cached per sample rate)
@@ -217,68 +225,12 @@
     return K;
   }
   async function kitWarm(c) { const K = kit(c); for (const name in KIT_SPEC) { void K[name]; await yieldUI(); } }
-  let SOFT = null, DIST = null;
+  let SOFT = null;
   function softCurve() { // y = tanh(2x): with a 0.5 pre-gain this is tanh(input), a gentle limiter
     if (SOFT) return SOFT;
     const n = 2048; SOFT = new Float32Array(n);
     for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; SOFT[i] = Math.tanh(2 * x); }
     return SOFT;
-  }
-  function distCurve() {
-    if (DIST) return DIST;
-    const n = 2048; DIST = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; DIST[i] = Math.tanh(7 * x) / Math.tanh(7); }
-    return DIST;
-  }
-
-  // Ensemble wavetables: several detuned band-limited saws pre-mixed into a 2 s looping buffer (every partial is a
-  // multiple of 0.5 Hz, so the loop is exact). One looping buffer source then plays a whole supersaw voice at any pitch
-  // via playbackRate, about 5x cheaper than separate oscillators. Tables exist per octave (base 55 * 2^k Hz).
-  const ENS_SPEC = {
-    pad: { ch: [[-24, -9, 5, 17], [-17, -5, 9, 24]], max: 2 },     // wide stereo supersaw
-    choir: { ch: [[-12, 3, 14], [-14, -3, 12]], max: 2 },          // softer ensemble for the choir
-    power: { ch: [[-8, 8]], max: 5.2 },                            // mono double-saw for the guitars
-    stab: { ch: [[-9, 0, 9]], max: 4 }                              // mono triple-saw for chord stabs
-  };
-  const ENS = {}, CYC = {};
-  function sawCycle(H) {
-    if (CYC[H]) return CYC[H];
-    const N = 4096, d = new Float32Array(N + 1);
-    for (let h = 1; h <= H; h++) {
-      const a = (2 / Math.PI) / h * (H > 8 ? Math.sin(Math.PI * h / (H + 1)) / (Math.PI * h / (H + 1)) : 1); // sigma-smoothed
-      for (let k = 0; k < N; k++) d[k] += a * Math.sin(2 * Math.PI * h * k / N);
-    }
-    d[N] = d[0]; CYC[H] = d; return d;
-  }
-  function ensBase(f) { const k = Math.max(0, Math.min(6, Math.floor(Math.log2(f / 55)))); return 55 * Math.pow(2, k); }
-  function ensTable(c, name, base) {
-    const sr = c.sampleRate, key = sr + '|' + name + '|' + base;
-    if (ENS[key]) return ENS[key];
-    const sp = ENS_SPEC[name], N = 4096, LEN = 2 * sr;
-    const H = Math.max(1, Math.min(200, Math.floor(sr * 0.45 / (base * sp.max))));
-    const cyc = sawCycle(H), r = rng(hashStr(key));
-    const b = c.createBuffer(sp.ch.length, LEN, sr);
-    sp.ch.forEach((cents, ch) => {
-      const d = b.getChannelData(ch), g = 1 / Math.sqrt(cents.length) * 0.8;
-      for (const ct of cents) {
-        const f = Math.round(base * Math.pow(2, ct / 1200) * 2) / 2, inc = f * N / sr;
-        let ph = r() * N;
-        for (let i = 0; i < LEN; i++) {
-          const k = ph | 0, fr = ph - k;
-          d[i] += g * (cyc[k] + (cyc[k + 1] - cyc[k]) * fr);
-          ph += inc; if (ph >= N) ph -= N;
-        }
-      }
-    });
-    ENS[key] = b; return b;
-  }
-  async function ensWarm(c, list) { for (const [name, base] of list || []) { ensTable(c, name, base); await yieldUI(); } }
-  // a looping ensemble voice at midi note m, started at t
-  function ensVoice(c, name, m, t, fixedBase) {
-    const f = mtof(m), base = fixedBase || ensBase(f), s = c.createBufferSource();
-    s.buffer = ensTable(c, name, base); s.loop = true; s.playbackRate.value = f / base;
-    s.start(t, (hashStr(name + m) % 1000) / 1000);
-    return s;
   }
 
   // ===================================================================================================
@@ -350,32 +302,11 @@
     if (rate && rate !== 1) setP(s.playbackRate, rate);
     s.connect(dest); s.start(t);
   }
-  // envelope helpers: every per-note automation ends in a plain setValueAtTime, so the parameter goes back to
-  // constant (cheap, k-rate) between notes; cancel() drops the previous note's terminal value first.
-  function cancel(p, t) { try { p.cancelScheduledValues(t); } catch (e) { /* ignore */ } }
-  function adsr(p, t, dur, peak, A, D, S, Rl) {
-    cancel(p, t);
-    p.setTargetAtTime(peak, t, A / 3 + 1e-4);
-    p.setTargetAtTime(peak * S, t + Math.min(A, dur * 0.5), D / 3 + 1e-4);
-    p.setTargetAtTime(0, t + dur, Rl / 3 + 1e-4);
-    p.setValueAtTime(0, t + dur + Rl * 3);
-  }
-  function fenv(p, t, peak, base, dec) {
-    cancel(p, t);
-    p.setTargetAtTime(peak, t, 0.0015);
-    p.setTargetAtTime(base, t + 0.005, dec / 3);
-    p.setValueAtTime(base, t + 0.005 + dec * 1.5);
-  }
   const VEL = { X: 1.15, x: 1, o: 0.62, g: 0.32 };
   // pattern string over one bar (16 = 16ths, 32 = 32nds, 12 = 8th triplets ...)
   function pat(R, b, str, fn) {
     const n = str.length, st = 16 / n;
     for (let i = 0; i < n; i++) { const v = VEL[str[i]]; if (v) fn(R.T(b, i * st), v, i); }
-  }
-  // a crescendo roll from step a to step e (in 16ths), div hits per 16th
-  function roll(R, b, a, e, buf, dest, v0, v1, div) {
-    div = div || 1; const n = (e - a) * div;
-    for (let i = 0; i < n; i++) hit(R, buf, R.T(b, a + i / div), v0 + (v1 - v0) * i / Math.max(1, n - 1), dest);
   }
   function noiseSweep(R, dest, t, dur, f0, f1, g0, g1, q, type) {
     const c = R.c, s = c.createBufferSource(); s.buffer = R.kit.noise; s.loop = true;
@@ -398,170 +329,6 @@
     }
   }
 
-  // Monophonic synth. Oscillators live per phrase: a gap of more than ~half a second ends the phrase and the next
-  // note starts a fresh set, so silent stretches cost nothing. Notes are automation only (cheap, legato inside a phrase).
-  // o: {waves:[[type, cents, level, octave]], cut, q, fenv, fdec, ftype, a, d, s, r, vib:[rate, cents, delay], dest}
-  function Mono(R, o) {
-    const c = R.c, A = o.a || 0.004, D = o.d || 0.2, S = o.s == null ? 0.7 : o.s, Rl = o.r || 0.05, nyq = R.sr * 0.45;
-    const GAP = Math.max(0.5, R.beat * 1.5);
-    let cur = null, lastF = 0;
-    function open(t) {
-      const set = { oscs: [], until: t, nodes: [] };
-      set.amp = gainN(c, 0); set.amp.connect(o.dest);
-      let head = set.amp;
-      if (o.cut) { set.F = filt(c, o.ftype || 'lowpass', o.cut, o.q); set.F.connect(set.amp); head = set.F; }
-      if (o.vib) {
-        set.lfo = c.createOscillator(); set.lfo.frequency.value = o.vib[0]; set.vibG = gainN(c, 0);
-        set.lfo.connect(set.vibG); set.lfo.start(t);
-      }
-      for (const w of o.waves) {
-        const osc = c.createOscillator(); osc.type = w[0];
-        setP(osc.detune, (w[1] || 0) + 1200 * (w[3] || 0)); osc.frequency.value = 220;
-        let n = osc; if (w[2] != null && w[2] !== 1) { n = gainN(c, w[2]); osc.connect(n); }
-        n.connect(head);
-        if (set.vibG && set.oscs.length < 2) set.vibG.connect(osc.detune);
-        osc.start(t); set.oscs.push(osc);
-      }
-      return set;
-    }
-    function close(set) {
-      const tEnd = Math.min(R.end, set.until + 0.02);
-      for (const osc of set.oscs) osc.stop(tEnd);
-      if (set.lfo) set.lfo.stop(tEnd);
-    }
-    const self = {
-      note(t, m, dur, vel, glide) {
-        if (R.off.mono) return;
-        vel = vel == null ? 1 : vel;
-        if (!cur || t > cur.until + GAP) { if (cur) close(cur); cur = open(t); lastF = 0; }
-        const f = mtof(m);
-        for (const osc of cur.oscs) {
-          const fp = osc.frequency; cancel(fp, t);
-          if (glide && lastF) { fp.setValueAtTime(lastF, t); fp.exponentialRampToValueAtTime(f, t + glide * 3); }
-          else fp.setValueAtTime(f, t);
-        }
-        lastF = f;
-        adsr(cur.amp.gain, t, dur, vel, A, D, S, Rl);
-        if (cur.F && o.fenv) fenv(cur.F.frequency, t, Math.min(nyq, o.cut + o.fenv * vel), o.cut, o.fdec || 0.15);
-        if (cur.vibG) {
-          const g = cur.vibG.gain; cancel(g, t); g.setTargetAtTime(0, t, 0.01);
-          if (dur > o.vib[2]) g.setTargetAtTime(o.vib[1], t + o.vib[2], 0.08);
-        }
-        cur.until = Math.max(cur.until, t + dur + Rl * 3);
-      },
-      finish() { if (cur) close(cur); cur = null; }
-    };
-    (R.monos = R.monos || []).push(self);
-    return self;
-  }
-  // Chord stab synth: n persistent ensemble voices with a shared filter and amp, alive per phrase (a long gap closes
-  // the set and the next hit opens a new one, so nothing runs between phrases). Every hit is automation only.
-  // o: {lo (lowest voicing note), n, cut, q, fenv, fdec, a, d, s, r, dest}
-  function Chordy(R, o) {
-    if (R.off.chordy) return { hit() {} };
-    const c = R.c, A = o.a || 0.003, D = o.d || 0.2, S = o.s == null ? 0.3 : o.s, Rl = o.r || 0.06, nyq = R.sr * 0.45;
-    const n = o.n || 4, base = ensBase(mtof(o.lo || 60)), GAP = Math.max(0.6, R.beat * 2);
-    let cur = null;
-    function open(t) {
-      const set = { until: t, srcs: [] };
-      set.amp = gainN(c, 0); set.F = filt(c, 'lowpass', o.cut, o.q); set.F.connect(set.amp); set.amp.connect(o.dest);
-      for (let v = 0; v < n; v++) { const sv = ensVoice(c, 'stab', o.lo || 60, t, base); sv.connect(set.F); set.srcs.push(sv); }
-      return set;
-    }
-    function close(set) { const e = Math.min(R.end, set.until + 0.02); for (const sv of set.srcs) sv.stop(e); }
-    const self = {
-      hit(t, ms, dur, vel) {
-        vel = vel == null ? 1 : vel;
-        if (!cur || t > cur.until + GAP) { if (cur) close(cur); cur = open(t); }
-        for (let v = 0; v < n; v++) {
-          const m = ms[v % ms.length] + 12 * Math.floor(v / ms.length), pr = cur.srcs[v].playbackRate;
-          cancel(pr, t); pr.setValueAtTime(mtof(m) / base, t);
-        }
-        adsr(cur.amp.gain, t, dur, vel * 0.7, A, D, S, Rl);
-        if (o.fenv) fenv(cur.F.frequency, t, Math.min(nyq, o.cut + o.fenv * vel), o.cut, o.fdec || 0.15);
-        cur.until = Math.max(cur.until, t + dur + Rl * 3);
-      },
-      finish() { if (cur) close(cur); cur = null; }
-    };
-    (R.monos = R.monos || []).push(self);
-    return self;
-  }
-  // Distorted power-chord guitar: 3 voices (root, fifth, octave) x 2 saws -> palm-mute filter -> shaper -> cab -> gate
-  function Guitar(R, o) {
-    if (R.off.guitar) return { hit() {} };
-    const c = R.c;
-    const sum = gainN(c, 0.55), mute = filt(c, 'lowpass', 5000, 1.1), sh = c.createWaveShaper();
-    sh.curve = distCurve();
-    const hp = filt(c, 'highpass', 85, 0.7), pk = filt(c, 'peaking', 700, 1.2), lp = filt(c, 'lowpass', 5200, 0.9), gate = gainN(c, 0);
-    setP(pk.gain, -3);
-    sum.connect(mute); mute.connect(sh); sh.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(gate); gate.connect(o.dest);
-    const vs = [];
-    for (const iv of [0, 7, 12]) {
-      const s = ensVoice(c, 'power', 45 + iv, 0, 55); setP(s.detune, o.det || 0);
-      s.connect(sum); s.stop(R.end); vs.push([s, iv]);
-    }
-    return {
-      hit(t, root, dur, kind, vel) {
-        vel = vel == null ? 1 : vel;
-        for (const [s, iv] of vs) { cancel(s.playbackRate, t); s.playbackRate.setValueAtTime(mtof(root + iv) / 55, t); }
-        if (kind === 'mute') {
-          fenv(mute.frequency, t, 2200, 420, 0.075);
-          adsr(gate.gain, t, dur * 0.85, 0.85 * vel, 0.0045, 0.05, 0.9, 0.03);
-        } else {
-          fenv(mute.frequency, t, 6500, 3800, 0.6);
-          adsr(gate.gain, t, dur, vel, 0.0045, 0.45, 0.75, 0.075);
-        }
-      }
-    };
-  }
-  // Polyphonic pad: one looping ensemble-wavetable voice per chord note. o: {ens, a, r, lvl, cut, q, bend (cents)}
-  function pad(R, dest, t, dur, ms, o) {
-    if (R.off.pad) return;
-    const c = R.c, g = gainN(c, 0), lvl = o.lvl || 0.1, a = o.a || 0.05, r = o.r || 0.2, hold = Math.max(a, dur);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lvl, t + a);
-    g.gain.setValueAtTime(lvl, t + hold); g.gain.linearRampToValueAtTime(0, t + hold + r);
-    let head = g;
-    if (o.cut) { head = filt(c, 'lowpass', o.cut, o.q || 0.7); head.connect(g); }
-    g.connect(dest);
-    for (const m of ms) {
-      const s = ensVoice(c, o.ens || 'pad', m, t);
-      if (o.bend) { const pr = s.playbackRate, v = pr.value; pr.setValueAtTime(v * Math.pow(2, -o.bend / 1200), t); pr.linearRampToValueAtTime(v, t + 0.09); }
-      s.connect(head); s.stop(t + hold + r + 0.03);
-    }
-  }
-  const VOWEL = { a: [800, 1150, 2900], e: [400, 1700, 2700], i: [300, 2200, 3000], o: [480, 820, 2800], u: [340, 700, 2500] };
-  // Formant bank (choir and vocal chops): in -> 3 band-passes in parallel -> out
-  function Formant(R, dest, vowel, body) {
-    const c = R.c, input = gainN(c, 1), fs = [];
-    const lv = [1, 0.55, 0.25], qs = [7, 9, 11], v = VOWEL[vowel || 'a'];
-    for (let i = 0; i < 3; i++) {
-      const f = filt(c, 'bandpass', v[i], qs[i]); const g = gainN(c, lv[i] * 2.2);
-      input.connect(f); f.connect(g); g.connect(dest); fs.push(f);
-    }
-    if (body) { const lp = filt(c, 'lowpass', 900, 0.7), g = gainN(c, body); input.connect(lp); lp.connect(g); g.connect(dest); }
-    return {
-      in: input,
-      vowel(t, name, glide) {
-        const v2 = VOWEL[name] || VOWEL.a, gl = glide || 0.01;
-        for (let i = 0; i < 3; i++) { const p = fs[i].frequency; cancel(p, t); p.setTargetAtTime(v2[i], t, gl); p.setValueAtTime(v2[i], t + gl * 5); }
-      }
-    };
-  }
-
-  // play the melody of the current section in bar b on a Mono synth
-  function playMel(R, inst, melKey, b, o) {
-    o = o || {};
-    const I = R.info[b], m = R.def.melP[melKey || I.sec]; if (!m) return;
-    const lo = I.i * 16, hi = lo + 16, t0 = R.T(I.start, 0);
-    for (let k = 0; k < m.ev.length; k++) {
-      const e = m.ev[k];
-      if (e.s < lo || e.s >= hi) continue;
-      const v = o.vel || 1;
-      if (o.before) o.before(t0 + e.s * R.s16, e, k);
-      inst.note(t0 + e.s * R.s16, e.m + (o.tr || 0), e.l * R.s16 * (o.leg || 0.92), v, o.glide);
-    }
-  }
-
   // ===================================================================================================
   // Track definitions
   // ===================================================================================================
@@ -580,345 +347,6 @@
     for (const k in (def.mel || {})) def.melP[k] = parseMel(def.mel[k], def.id + '.' + k);
     return def;
   }
-
-  // ---------------------------------------------------------------- home: Skyline (E major, 148)
-  const HOME = track({
-    id: 'home', title: 'Skyline', key: 'E major', bpm: 148, gain: 0.62, normGain: 0.977, tables: [['pad', 220], ['pad', 440], ['stab', 220]],
-    sections: [['intro', 4, 'A B G#m C#m'], ['verse', 8, 'E B C#m A E B A B'], ['pre', 4, 'F#m G#m A B'], ['hook', 8, 'A B G#m C#m F#m B E E']],
-    mel: {
-      intro: 'E5:2 C#5:2 B4:2 C#5:2 E5:4 F#5:4 | D#5:2 B4:2 F#4:2 B4:2 D#5:4 E5:2 F#5:2 | G#5:3 F#5:3 D#5:2 B4:4 G#4:4 | C#5:4 B4:4 G#4:4 E4:4',
-      verse: 'G#4:2 G#4:2 B4:2 G#4:2 F#4:2 E4:2 -:4 | F#4:2 F#4:2 G#4:2 B4:4 -:2 D#5:2 B4:2 | C#5:2 C#5:2 E5:2 D#5:2 C#5:2 B4:2 -:4 | A4:3 B4:3 C#5:2 B4:6 -:2 | ' +
-        'G#4:2 B4:2 E5:2 D#5:2 E5:2 F#5:2 -:4 | D#5:2 F#5:2 D#5:2 B4:4 -:2 B4:2 C#5:2 | C#5:3 B4:3 A4:2 C#5:2 E5:2 F#5:4 | F#5:8 D#5:4 -:4',
-      pre: 'A4:4 C#5:4 F#5:4 E5:4 | B4:4 D#5:4 G#5:4 F#5:4 | C#5:4 E5:4 A5:4 G#5:4 | B5:4 A5:2 G#5:2 F#5:2 D#5:2 B4:2 D#5:2',
-      hook: 'E5:2 F#5:2 G#5:3 F#5:3 E5:2 C#5:4 | D#5:2 E5:2 F#5:3 B5:5 -:2 B5:2 | B5:3 A5:3 G#5:2 A5:2 B5:2 D#6:4 | C#6:6 B5:2 G#5:4 E5:4 | ' +
-        'C#5:2 E5:2 F#5:3 E5:3 F#5:2 A5:4 | G#5:2 A5:2 B5:3 C#6:3 D#6:2 F#6:4 | E6:8 D#6:2 B5:2 C#6:4 | B5:10 G#5:2 A5:2 B5:2'
-    },
-    init(R) {
-      R.kk = chan(R, 0.72, 0, 0.02); R.sn = chan(R, 0.55, 0, 0.2); R.hh = chan(R, 0.27, 0.25, 0.04); R.oh = chan(R, 0.2, -0.25, 0.08);
-      R.cr = chan(R, 0.2, 0, 0.12); R.fx = chan(R, 0.16, 0, 0.4);
-      R.bass = Mono(R, { waves: [['sawtooth', 0, 0.55], ['square', 0, 0.4, -1]], cut: 380, q: 3, fenv: 2600, fdec: 0.12, a: 0.003, d: 0.14, s: 0.55, r: 0.04, dest: chan(R, 0.34, 0) });
-      R.padD = chan(R, 0.6, 0, 0.35, 0);
-      R.stab = Chordy(R, { lo: 64, cut: 900, q: 1, fenv: 4200, fdec: 0.09, a: 0.002, d: 0.14, s: 0.12, r: 0.05, dest: chan(R, 0.26, -0.2, 0.2, 0.1) });
-      R.arp = Mono(R, { waves: [['square', 0, 0.6], ['triangle', 0, 0.5, 1]], cut: 2400, q: 2, fenv: 5200, fdec: 0.06, a: 0.002, d: 0.09, s: 0, r: 0.03, dest: chan(R, 0.15, 0.35, 0.15, 0.3) });
-      R.lead = Mono(R, { waves: [['sawtooth', -9, 0.45], ['sawtooth', 9, 0.45], ['square', 0, 0.28, 1]], cut: 3000, q: 1.5, fenv: 3800, fdec: 0.25, a: 0.006, d: 0.3, s: 0.82, r: 0.08, vib: [5.8, 18, 0.2], dest: chan(R, 0.36, 0, 0.22, 0.16) });
-      R.soft = Mono(R, { waves: [['triangle', 0, 0.8], ['square', 0, 0.25], ['sine', 0, 0.3, 1]], cut: 2400, q: 1, fenv: 2600, fdec: 0.2, a: 0.008, d: 0.25, s: 0.78, r: 0.08, dest: chan(R, 0.4, 0, 0.25, 0.2) });
-    },
-    bar(R, b) {
-      const I = R.info[b], s = I.sec, i = I.i, ch = chordAt(I, 0), k = R.kit, t0 = R.T(b, 0);
-      const kick = (t, v) => hit(R, k.kick, t, v, R.kk), clap = (t, v) => { hit(R, k.clap, t, v, R.sn); hit(R, k.snare, t, v * 0.6, R.sn); };
-      const hat = (t, v) => hit(R, k.hat, t, v * (0.85 + 0.3 * R.rnd()), R.hh), oh = (t, v) => hit(R, k.hatO, t, v, R.oh);
-      // drums
-      if (s === 'intro') {
-        if (i === 0) hit(R, k.crash, t0, 0.8, R.cr);
-        pat(R, b, i < 2 ? 'x.......x.....x.' : 'x...x...x...x...', kick);
-        pat(R, b, 'x.x.x.x.x.x.x.x.', hat);
-        if (i >= 2) { pat(R, b, '....x.......x...', clap); pat(R, b, '..o...o...o...o.', oh); }
-        if (i === 3) { roll(R, b, 8, 16, k.snare, R.sn, 0.25, 0.95); noiseSweep(R, R.fx, t0, R.barSec, 700, 9000, 0.02, 0.6, 1.2); }
-      } else {
-        pat(R, b, 'x...x...x...x...', kick);
-        if (s !== 'pre' || i < 2) pat(R, b, '....x.......x...', clap);
-        if (s === 'verse') { pat(R, b, 'x.x.x.x.x.x.x.x.', hat); pat(R, b, '..o...o...o...o.', oh); }
-        else { pat(R, b, 'xgxgxgxgxgxgxgxg', hat); pat(R, b, '..o...o...o...o.', oh); }
-        if ((s === 'hook' && (i === 0 || i === 4)) || i === 0) hit(R, k.crash, t0, s === 'hook' ? 0.95 : 0.7, R.cr);
-        if (s === 'verse' && (i === 3 || i === 7)) pat(R, b, '..........x.x.xx', (t, v) => hit(R, k.snare, t, v * 0.7, R.sn));
-        if (s === 'pre' && i === 2) pat(R, b, 'x.x.x.x.x.x.x.x.', (t, v) => hit(R, k.snare, t, v * 0.6, R.sn));
-        if (s === 'pre' && i === 3) { roll(R, b, 0, 16, k.snare, R.sn, 0.35, 1.0); noiseSweep(R, R.fx, t0, R.barSec, 600, 10000, 0.02, 0.7, 1.2); }
-        if (s === 'hook' && i === 7) pat(R, b, '............xxxx', (t, v) => hit(R, k.snare, t, v * 0.8, R.sn));
-      }
-      // bass: octave 8ths (long notes in the first intro bars)
-      const r = rootIn(ch.root, 36);
-      if (s === 'intro' && i < 2) R.bass.note(t0, r, R.barSec * 0.96, 0.85);
-      else if (s === 'pre') { for (let e = 0; e < 8; e++) R.bass.note(R.T(b, e * 2), r + (e === 7 ? 12 : 0), R.s16 * 1.7, 1); }
-      else for (let e = 0; e < 8; e++) R.bass.note(R.T(b, e * 2), r + (e % 2 ? 12 : 0), R.s16 * 1.6, e % 2 ? 0.8 : 1);
-      // pad
-      const hook = s === 'hook';
-      pad(R, R.padD, t0, R.barSec, cv(ch, 59), { cut: hook ? 3200 : 2000, a: 0.04, r: 0.25, lvl: hook ? 0.07 : 0.055 });
-      // stabs
-      const stabP = s === 'verse' ? '..x...x...x...x.' : s === 'pre' ? 'x...x...x...x...' : hook ? 'x..x..x...x..x..' : (i >= 2 ? '..x...x...x...x.' : '');
-      const sv = cv(ch, 64);
-      if (stabP) pat(R, b, stabP, (t, v) => R.stab.hit(t, sv, R.s16 * 1.4, v * 0.9));
-      // arp (intro, hook)
-      if (s === 'intro' || hook) {
-        const tones = cv(ch, 76); const all = tones.concat(tones.map(n => n + 12));
-        const P = b % 2 ? [0, 2, 1, 3, 2, 4, 3, 5, 4, 3, 2, 4, 1, 3, 0, 2] : [0, 1, 2, 3, 4, 3, 2, 1, 0, 2, 4, 5, 3, 1, 2, 3];
-        for (let e = 0; e < 16; e++) R.arp.note(R.T(b, e), all[P[e] % all.length], R.s16 * 0.8, (e % 4 === 0 ? 1 : 0.7) * (s === 'intro' ? 0.8 : 1));
-      }
-      // lead
-      if (s === 'intro') playMel(R, R.lead, 'intro', b, { vel: 0.8, glide: 0.012 });
-      else if (s === 'verse' || s === 'pre') playMel(R, R.soft, s, b, { vel: 0.85, glide: 0.01 });
-      else playMel(R, R.lead, 'hook', b, { vel: 1, glide: 0.015 });
-    }
-  });
-
-  // ---------------------------------------------------------------- map: Starpath (G minor eurobeat, 150)
-  const MAP = track({
-    id: 'map', title: 'Starpath', key: 'G minor', bpm: 150, gain: 0.62, normGain: 0.964, tables: [['pad', 220], ['pad', 440], ['stab', 220]],
-    sections: [['intro', 4, 'Gm Gm Eb F'], ['verse', 8, 'Gm Eb F Dm Gm Eb Cm D'], ['hook', 8, 'Eb F Dm Gm Eb F D D'], ['bridge', 4, 'Cm Eb F D']],
-    mel: {
-      verse: 'D5:2 -:2 D5:2 Bb4:2 C5:2 D5:2 -:4 | Eb5:2 -:2 Eb5:2 D5:2 C5:2 Bb4:2 -:4 | C5:2 -:2 C5:2 A4:2 Bb4:2 C5:2 F5:4 | D5:8 -:8 | ' +
-        'G5:2 -:2 G5:2 F5:2 D5:2 Bb4:2 -:4 | Bb4:2 C5:2 Eb5:2 G5:2 F5:4 Eb5:4 | Eb5:2 D5:2 C5:2 Eb5:2 G5:4 F5:4 | F#5:4 A5:4 D5:8',
-      hook: 'G5:2 Bb5:2 G5:2 F5:2 G5:4 Bb5:2 C6:2 | A5:4 F5:2 A5:2 C6:4 A5:2 F5:2 | D6:3 C6:3 A5:2 F5:2 A5:2 D6:4 | Bb5:6 A5:2 G5:8 | ' +
-        'G5:2 Bb5:2 Eb6:4 D6:2 C6:2 Bb5:4 | C6:2 A5:2 F5:2 A5:2 C6:4 F6:4 | F#5:4 A5:4 D6:4 C6:2 A5:2 | F#5:12 -:4',
-      bridge: 'G5:8 Eb5:8 | Bb5:8 G5:8 | A5:8 C6:8 | F#5:4 A5:4 D6:8'
-    },
-    init(R) {
-      R.kk = chan(R, 0.72, 0, 0.02); R.sn = chan(R, 0.55, 0, 0.3); R.hh = chan(R, 0.24, 0.3, 0.04); R.oh = chan(R, 0.21, -0.2, 0.06);
-      R.cr = chan(R, 0.2, 0, 0.12); R.fx = chan(R, 0.16, 0, 0.4);
-      R.bass = Mono(R, { waves: [['sawtooth', -5, 0.5], ['sawtooth', 5, 0.5], ['square', 0, 0.3, -1]], cut: 450, q: 4, fenv: 3000, fdec: 0.09, a: 0.002, d: 0.1, s: 0.5, r: 0.03, dest: chan(R, 0.36, 0) });
-      R.stab = Chordy(R, { lo: 62, cut: 1100, q: 1.2, fenv: 5000, fdec: 0.1, a: 0.002, d: 0.16, s: 0.2, r: 0.05, dest: chan(R, 0.27, 0.15, 0.25, 0.12) });
-      R.arp = Mono(R, { waves: [['sawtooth', 0, 0.6], ['square', 7, 0.4]], cut: 1800, q: 3, fenv: 6000, fdec: 0.05, a: 0.002, d: 0.08, s: 0.05, r: 0.02, dest: chan(R, 0.2, -0.3, 0.12, 0.3) });
-      R.lead = Mono(R, { waves: [['sawtooth', -10, 0.45], ['sawtooth', 10, 0.45], ['square', 0, 0.22, 1]], cut: 2600, q: 1.5, fenv: 3500, fdec: 0.2, a: 0.005, d: 0.25, s: 0.85, r: 0.07, vib: [6, 16, 0.18], dest: chan(R, 0.34, 0, 0.22, 0.2) });
-      R.bell = Mono(R, { waves: [['square', 0, 0.4], ['triangle', 0, 0.6, 1]], cut: 3000, q: 1, fenv: 3000, fdec: 0.15, a: 0.003, d: 0.2, s: 0.5, r: 0.08, dest: chan(R, 0.26, 0.1, 0.25, 0.25) });
-      R.padD = chan(R, 0.5, 0, 0.35);
-    },
-    bar(R, b) {
-      const I = R.info[b], s = I.sec, i = I.i, ch = chordAt(I, 0), k = R.kit, t0 = R.T(b, 0);
-      const kick = (t, v) => hit(R, k.kick, t, v, R.kk), snare = (t, v) => { hit(R, k.snare, t, v, R.sn); hit(R, k.clap, t, v * 0.5, R.sn); };
-      const hat = (t, v) => hit(R, k.hat, t, v * (0.85 + 0.3 * R.rnd()), R.hh), oh = (t, v) => hit(R, k.hatO, t, v, R.oh);
-      // drums
-      if (s === 'intro' && i < 2) { pat(R, b, 'x...x...x...x...', kick); pat(R, b, 'xxxxxxxxxxxxxxxx', (t, v) => hat(t, v * 0.6)); }
-      else {
-        pat(R, b, 'x...x...x...x...', kick);
-        if (!(s === 'bridge' && i < 2)) pat(R, b, '....x.......x...', snare);
-        pat(R, b, '..o...o...o...o.', oh);
-        pat(R, b, s === 'hook' ? 'xgxxxgxxxgxxxgxx' : 'x.x.x.x.x.x.x.x.', hat);
-      }
-      if (i === 0 || (s === 'hook' && i === 4)) hit(R, k.crash, t0, 0.85, R.cr);
-      if (s === 'intro' && i === 3) { roll(R, b, 8, 16, k.snare, R.sn, 0.3, 0.9); noiseSweep(R, R.fx, t0, R.barSec, 700, 9000, 0.02, 0.55, 1.2); }
-      if (s === 'verse' && i === 7) pat(R, b, '........x.x.xxxx', (t, v) => hit(R, k.snare, t, v * 0.7, R.sn));
-      if (s === 'bridge' && i >= 2) {
-        roll(R, b, 0, 16, k.snare, R.sn, i === 2 ? 0.25 : 0.55, i === 2 ? 0.55 : 1.0, i === 3 ? 2 : 1);
-        if (i === 2) noiseSweep(R, R.fx, t0, R.barSec * 2, 500, 11000, 0.02, 0.7, 1.2);
-      }
-      if (s === 'hook' && i === 7) pat(R, b, '............xxxx', (t, v) => hit(R, k.snare, t, v * 0.8, R.sn));
-      // octave bass, eurobeat style: low on the beat, high on the off-beat, every 8th
-      const r = rootIn(ch.root, 31);
-      for (let e = 0; e < 8; e++) R.bass.note(R.T(b, e * 2), r + (e % 2 ? 12 : 0), R.s16 * 1.5, e % 2 ? 0.9 : 1);
-      // pad
-      pad(R, R.padD, t0, R.barSec, cv(ch, 60), { cut: s === 'hook' ? 2800 : 1800, a: 0.06, r: 0.2, lvl: 0.05 });
-      // stabs
-      const sv = cv(ch, 62);
-      const stabP = s === 'intro' ? (i < 2 ? '' : 'x..x..x.........') : s === 'verse' ? (i % 2 ? 'x..x..x...x.x...' : 'x..x..x..x..x...') : s === 'hook' ? 'x.x..x.x..x.x.x.' : 'x.......x.......';
-      if (stabP) pat(R, b, stabP, (t, v) => R.stab.hit(t, sv, R.s16 * (s === 'bridge' ? 6 : 1.3), v));
-      // fast arpeggiated lead, 16ths over the chord
-      if (!(s === 'intro' && i === 0)) {
-        const tones = cv(ch, 67); const all = tones.concat(tones.map(n => n + 12), tones.map(n => n + 24));
-        const PATS = [[0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 4, 3, 2, 1, 2, 3], [3, 2, 1, 0, 1, 2, 3, 4, 5, 4, 3, 2, 3, 4, 5, 6], [0, 2, 4, 2, 1, 3, 5, 3, 2, 4, 6, 4, 3, 5, 7, 5]];
-        const P = PATS[s === 'hook' ? 2 : s === 'bridge' ? 1 : (b % 2)];
-        for (let e = 0; e < 16; e++) R.arp.note(R.T(b, e), all[P[e] % all.length], R.s16 * 0.75, e % 4 === 0 ? 1 : 0.75);
-      }
-      // melodies
-      if (s === 'verse') playMel(R, R.bell, 'verse', b, { vel: 0.9 });
-      else if (s === 'hook') playMel(R, R.lead, 'hook', b, { vel: 1, glide: 0.012 });
-      else if (s === 'bridge') playMel(R, R.lead, 'bridge', b, { vel: 0.75, glide: 0.03 });
-    }
-  });
-
-  // ---------------------------------------------------------------- battle, Capricorn season (D minor symphonic metal, 172)
-  const GUIT = {
-    intro: ['H---------------', 'X.....X.....H---', 'X.....X.....H---', 'xxxxxxxxX-X-X-X-'],
-    verse: ['X-xxX-xxX-xxXxxx', 'X-xxX-xxXxXxH---'],
-    pre: ['H-------H-------', 'H-------H-------', 'H---H---H---H---', 'X-X-X-X-XxXxXxXx'],
-    hook: ['H---H---H---H-xx', 'H-------H---X-X-'],
-    solo: ['X-xxX-xxX-xxX-xx', 'X-xxX-xxH---XxXx']
-  };
-  const CAP = track({
-    id: 'battle-capricorn', title: 'Horn of the Goat Star', key: 'D minor', bpm: 172, gain: 0.6, normGain: 0.785, tables: [['power', 55], ['choir', 220], ['choir', 440], ['stab', 110]],
-    sections: [['intro', 4, 'Dm Bb C A'], ['verse', 8, 'Dm Dm Bb C Dm Dm Gm A'], ['pre', 4, 'Gm Bb C A'], ['hook', 8, 'Bb C Dm F Gm Bb C D'], ['solo', 8, 'Bb C Am Dm Gm Bb A A']],
-    mel: {
-      intro: 'A5:8 D6:8 | F6:8 D6:4 Bb5:4 | C6:8 E6:4 G6:4 | E6:8 C#6:8',
-      verse: 'A4:8 D5:8 | C5:4 D5:4 E5:4 F5:4 | D5:8 F5:8 | E5:8 G5:4 E5:4 | A5:8 F5:8 | E5:4 F5:4 G5:4 A5:4 | Bb5:8 G5:4 D5:4 | C#5:8 E5:8',
-      hook: 'D5:4 F5:4 Bb5:6 A5:2 | G5:4 E5:2 G5:2 C6:6 Bb5:2 | A5:6 F5:2 D5:4 F5:4 | A5:4 C6:4 F6:4 E6:2 C6:2 | ' +
-        'D6:6 C6:2 Bb5:4 G5:4 | F5:2 G5:2 Bb5:4 D6:4 C6:4 | E6:6 D6:2 C6:4 G5:4 | F#5:4 A5:4 D6:8',
-      solo: 'D6:2 C6:2 Bb5:2 A5:2 Bb5:2 D6:2 F6:4 | E6:2 D6:2 C6:2 G5:2 C6:2 E6:2 G6:4 | E6:4 C6:4 A5:4 C6:2 E6:2 | D6:8 A5:4 F5:4 | ' +
-        'G5:2 A5:2 Bb5:2 D6:2 G6:4 F6:2 D6:2 | F6:4 D6:4 Bb5:4 F5:4 | E5:2 A5:2 C#6:2 E6:2 A6:4 G6:2 E6:2 | C#6:4 E6:4 A5:8'
-    },
-    init(R) {
-      R.kk = chan(R, 0.6, 0, 0.02); R.sn = chan(R, 0.62, 0, 0.25); R.hh = chan(R, 0.21, 0.3, 0.04); R.oh = chan(R, 0.17, -0.3, 0.06);
-      R.cr = chan(R, 0.24, 0, 0.15); R.tm = chan(R, 0.5, -0.2, 0.2); R.bm = chan(R, 0.55, 0, 0.3); R.fx = chan(R, 0.14, 0, 0.4);
-      R.gL = Guitar(R, { det: -6, dest: chan(R, 0.3, -0.85, 0.04) });
-      R.gR = Guitar(R, { det: 6, dest: chan(R, 0.3, 0.85, 0.04) });
-      R.bass = Mono(R, { waves: [['sawtooth', 0, 0.6], ['square', 0, 0.45, -1]], cut: 650, q: 1.2, fenv: 1400, fdec: 0.08, a: 0.002, d: 0.1, s: 0.7, r: 0.03, dest: chan(R, 0.3, 0) });
-      R.choir = Formant(R, chan(R, 0.5, 0, 0.55), 'a', 0.25);
-      R.str = Mono(R, { waves: [['sawtooth', -6, 0.5], ['sawtooth', 6, 0.5]], cut: 1800, q: 1, fenv: 1200, fdec: 0.3, a: 0.06, d: 0.3, s: 0.85, r: 0.15, dest: chan(R, 0.2, -0.35, 0.4, 0.1) });
-      R.spic = Mono(R, { waves: [['sawtooth', -5, 0.5], ['sawtooth', 5, 0.5]], cut: 1400, q: 1, fenv: 2500, fdec: 0.06, a: 0.003, d: 0.08, s: 0.2, r: 0.03, dest: chan(R, 0.16, 0.35, 0.3, 0.08) });
-      R.brass = Chordy(R, { lo: 55, cut: 600, q: 1, fenv: 4200, fdec: 0.28, a: 0.012, d: 0.45, s: 0.5, r: 0.2, dest: chan(R, 0.26, 0, 0.35) });
-      R.lead = Mono(R, { waves: [['sawtooth', -8, 0.45], ['sawtooth', 8, 0.45], ['square', 0, 0.22, 1]], cut: 2800, q: 2, fenv: 3200, fdec: 0.3, a: 0.005, d: 0.3, s: 0.85, r: 0.1, vib: [6, 24, 0.17], dest: chan(R, 0.38, 0, 0.3, 0.22) });
-    },
-    bar(R, b) {
-      const I = R.info[b], s = I.sec, i = I.i, ch = chordAt(I, 0), k = R.kit, t0 = R.T(b, 0);
-      const kick = (t, v) => hit(R, k.kickM, t, v, R.kk), snare = (t, v) => hit(R, k.snareM, t, v, R.sn);
-      const hat = (t, v) => hit(R, k.hat, t, v * (0.85 + 0.3 * R.rnd()), R.hh), crash = (t, v) => hit(R, k.crash, t, v, R.cr);
-      // drums
-      if (s === 'intro') {
-        if (i === 0) { crash(t0, 1); hit(R, k.boom, t0, 1, R.bm); }
-        if (i === 1 || i === 2) { pat(R, b, 'x.....x.....x...', kick); pat(R, b, 'x.....x.....x...', t => hit(R, k.boom, t, 0.6, R.bm)); crash(t0, 0.7); pat(R, b, 'x.x.x.x.x.x.x.x.', hat); }
-        if (i === 3) {
-          const rates = [1.5, 1.5, 1.3, 1.3, 1.1, 1.1, 0.9, 0.9];
-          for (let e = 0; e < 8; e++) hit(R, k.tom, R.T(b, e), 0.8, R.tm, rates[e]);
-          pat(R, b, '........xxxxxxxx', (t, v) => { kick(t, v); snare(t, v * 0.8); });
-          noiseSweep(R, R.fx, t0, R.barSec, 600, 9000, 0.02, 0.5, 1.2);
-        }
-      } else if (s === 'pre') {
-        pat(R, b, i < 2 ? 'x.x.x.x.x.x.x.x.' : 'xxxxxxxxxxxxxxxx', (t, v, e) => kick(t, e % 2 ? v * 0.85 : v));
-        if (i < 2) pat(R, b, '....x.......x...', snare);
-        else if (i === 2) pat(R, b, 'x...x...x...x...', snare);
-        else roll(R, b, 0, 16, k.snareM, R.sn, 0.4, 1.0);
-        pat(R, b, 'o.o.o.o.o.o.o.o.', (t, v) => hit(R, k.hatO, t, v, R.oh));
-        if (i === 0) crash(t0, 0.9);
-        if (i === 3) noiseSweep(R, R.fx, t0, R.barSec, 700, 10000, 0.02, 0.6, 1.2);
-      } else {
-        // double kick 16ths
-        pat(R, b, s === 'verse' && i === 7 ? 'xxxxxxxxxxxx....' : 'xxxxxxxxxxxxxxxx', (t, v, e) => kick(t, e % 2 ? 0.82 : 1));
-        if (s === 'solo' && i < 4) pat(R, b, 'x...x...x...x...', snare);
-        else pat(R, b, '....x.......x...', snare);
-        if (s === 'verse') pat(R, b, 'x.x.x.x.x.x.x.x.', hat);
-        else pat(R, b, 'o.o.o.o.o.o.o.o.', (t, v) => hit(R, k.hatO, t, v, R.oh));
-        if (i % 4 === 0 || (s === 'hook' && i % 2 === 0)) crash(t0, s === 'verse' ? 0.75 : 0.95);
-        if (s === 'solo' && i < 4) pat(R, b, '........x.......', t => crash(t, 0.5));
-        if (s === 'verse' && i === 7) pat(R, b, '............xxxx', t => { snare(t, 0.9); hit(R, k.tom, t, 0.7, R.tm, 1.2); });
-        if (s === 'hook' && i === 7) pat(R, b, '............xxxx', (t, v, e) => hit(R, k.tom, t, 0.8, R.tm, 1.5 - 0.15 * (e - 12)));
-        if (s === 'solo' && i === 7) { roll(R, b, 8, 16, k.snareM, R.sn, 0.5, 1.0); noiseSweep(R, R.fx, t0, R.barSec, 900, 9000, 0.02, 0.45, 1.2); }
-      }
-      // guitars + bass from the rhythm string
-      const P = GUIT[s][i % GUIT[s].length], gr = rootIn(ch.root, 38);
-      for (let e = 0; e < 16; e++) {
-        const c0 = P[e]; if (c0 === '-' || c0 === '.') continue;
-        let len = 1; while (e + len < 16 && P[e + len] === '-') len++;
-        const t = R.T(b, e), kind = c0 === 'x' ? 'mute' : 'open', dur = (c0 === 'x' ? 0.9 : len - 0.1) * R.s16;
-        const v = c0 === 'x' ? 0.85 : 1;
-        R.gL.hit(t, gr, dur, kind, v); R.gR.hit(t + 0.006, gr, dur, kind, v);
-        R.bass.note(t, gr, Math.max(dur, R.s16 * 0.8), kind === 'mute' ? 0.85 : 1);
-      }
-      // choir
-      const vo = cv(ch, 57); vo.push(vo[0] + 12);
-      const big = s === 'hook' || s === 'solo' || s === 'intro';
-      if (i === 0) R.choir.vowel(t0, s === 'verse' ? 'o' : 'a', 0.08);
-      pad(R, R.choir.in, t0, R.barSec, vo, { ens: 'choir', a: s === 'pre' ? 0.5 : 0.12, r: 0.35, lvl: big ? 0.13 : 0.09 });
-      // strings: counter melody in verse, spiccato ostinato elsewhere
-      if (s === 'verse') playMel(R, R.str, 'verse', b, { vel: 0.9, glide: 0.04, leg: 0.98 });
-      else if (s !== 'intro' || i === 3) {
-        const sr = rootIn(ch.root, 62), tones = [sr, sr + ch.iv[1], sr + 7, sr + 12];
-        const SP = [0, 2, 1, 2, 0, 2, 1, 3, 0, 2, 1, 2, 3, 2, 1, 2];
-        for (let e = 0; e < 16; e++) R.spic.note(R.T(b, e), tones[SP[e]], R.s16 * 0.6, e % 4 === 0 ? 1 : 0.7);
-      }
-      // brass hits
-      const bv = cv(ch, 55);
-      if (s === 'intro' && i < 3) pat(R, b, i === 0 ? 'x...............' : 'x.....x.....x...', t => R.brass.hit(t, bv, i === 0 ? R.barSec * 0.9 : R.s16 * 4, 1));
-      if ((s === 'hook' || s === 'solo') && i % 4 === 0) R.brass.hit(t0, bv, R.s16 * 6, 0.9);
-      if (s === 'pre') R.brass.hit(t0, bv, R.barSec * 0.95, 0.5 + 0.15 * i);
-      // lead
-      if (s === 'intro') playMel(R, R.lead, 'intro', b, { vel: 0.85, glide: 0.03, leg: 0.97 });
-      else if (s === 'hook') playMel(R, R.lead, 'hook', b, { vel: 1, glide: 0.018 });
-      else if (s === 'solo') playMel(R, R.lead, 'solo', b, { vel: 1, glide: 0.012 });
-    }
-  });
-
-  // ---------------------------------------------------------------- battle, Aquarius season (F minor future bass, 160)
-  const CHOPV = ['a', 'o', 'e', 'a', 'i', 'a', 'u', 'e'];
-  const AQU = track({
-    id: 'battle-aquarius', title: 'Waterbearer Drop', key: 'F minor / Ab major', bpm: 160, gain: 0.62, normGain: 0.798, tables: [['pad', 110], ['pad', 220], ['pad', 440], ['pad', 880], ['stab', 220]],
-    sections: [['intro', 4, 'Dbmaj9 Eb6 Cm7 Fm9'], ['verse', 8, 'Fm7 Dbmaj7 Ab Eb Fm7 Dbmaj7 Bbm7 Eb'], ['build', 4, 'Dbmaj7 Eb Fm7 Eb'],
-      ['drop', 8, 'Dbmaj9 Eb6 Cm7 Fm9 Bbm9 Eb Ab C7'], ['dropB', 8, 'Dbmaj9 Eb6 Cm7 Fm9 Dbmaj9 Eb Fm9 C7']],
-    mel: {
-      drop: 'F5:1 -:1 Ab5:2 Ab5:1 -:1 F5:2 Eb5:2 C5:2 Eb5:4 | G5:2 G5:1 -:1 Bb5:3 G5:3 Eb5:2 F5:4 | Eb5:1 -:1 G5:2 Bb5:2 C6:3 Bb5:3 G5:4 | Ab5:2 G5:2 F5:4 C5:2 Eb5:2 F5:4 | ' +
-        'F5:1 -:1 Ab5:2 Db6:2 C6:2 Ab5:2 F5:2 Ab5:4 | G5:2 Bb5:2 Eb6:3 Db6:3 C6:2 Bb5:4 | C6:2 Bb5:2 Ab5:2 Eb5:2 Ab5:2 C6:2 Eb6:4 | E5:2 G5:2 C6:4 Bb5:4 G5:4',
-      dropB: 'F5:1 -:1 Ab5:2 Ab5:1 -:1 F5:2 Eb5:2 C5:2 Eb5:4 | G5:2 G5:1 -:1 Bb5:3 G5:3 Eb5:2 F5:4 | Eb5:1 -:1 G5:2 Bb5:2 C6:3 Bb5:3 G5:4 | Ab5:2 G5:2 F5:4 C5:2 Eb5:2 F5:4 | ' +
-        'Ab5:2 C6:2 Eb6:4 F6:3 Eb6:3 C6:2 | Bb5:2 -:2 Bb5:2 C6:2 Eb6:4 G6:4 | Ab5:4 G5:2 F5:2 C6:4 Ab5:4 | G5:2 E5:2 G5:2 Bb5:2 C6:8',
-      verse: 'C5:3 Ab4:3 C5:2 Eb5:4 C5:4 | F5:3 Eb5:3 Db5:2 C5:4 Ab4:4 | Eb5:3 C5:3 Eb5:2 Ab5:4 G5:4 | G5:6 F5:2 Eb5:8 | ' +
-        'C5:3 Ab4:3 C5:2 F5:4 Eb5:4 | Db5:3 F5:3 Ab5:2 C6:4 Ab5:4 | Bb5:3 Ab5:3 F5:2 Db5:4 F5:4 | G5:4 Bb5:4 Eb5:8',
-      build: 'F5:4 F5:4 F5:4 F5:4 | G5:4 G5:4 G5:4 G5:4 | Ab5:2 Ab5:2 Ab5:2 Ab5:2 Ab5:2 Ab5:2 Ab5:2 Ab5:2 | Bb5:1 Bb5:1 Bb5:1 Bb5:1 C6:1 C6:1 C6:1 C6:1 Db6:1 Db6:1 Db6:1 Db6:1 Eb6:4',
-      intro: '-:16 | -:16 | F5:1 -:1 Ab5:2 Ab5:1 -:1 F5:2 Eb5:2 C5:2 Eb5:4 | G5:2 G5:1 -:1 Bb5:3 G5:3 Eb5:2 F5:4'
-    },
-    init(R) {
-      R.kk = chan(R, 0.75, 0, 0.02); R.sn = chan(R, 0.6, 0, 0.3); R.hh = chan(R, 0.23, 0.3, 0.04); R.oh = chan(R, 0.17, -0.3, 0.06);
-      R.cr = chan(R, 0.2, 0, 0.15); R.fx = chan(R, 0.16, 0, 0.45);
-      // supersaw chord bus: lowpass -> sidechain pump -> gate
-      const c = R.c, out = chan(R, 0.42, 0, 0.3, 0.1);
-      R.chLP = filt(c, 'lowpass', 5500, 0.8); R.sc = gainN(c, 1); R.gate = gainN(c, 1);
-      R.chLP.connect(R.sc); R.sc.connect(R.gate); R.gate.connect(out);
-      R.sub = Mono(R, { waves: [['sine', 0, 1], ['triangle', 0, 0.12, 1]], a: 0.006, d: 0.2, s: 0.9, r: 0.06, dest: chan(R, 0.4, 0) });
-      R.form = Formant(R, chan(R, 0.6, 0, 0.22, 0.25), 'a', 0.3);
-      R.chop = Mono(R, { waves: [['sawtooth', 0, 0.6], ['square', -8, 0.35]], a: 0.003, d: 0.09, s: 0.6, r: 0.035, vib: [6.2, 22, 0.12], dest: R.form.in });
-      R.pluck = Chordy(R, { lo: 60, cut: 700, q: 2, fenv: 5200, fdec: 0.12, a: 0.002, d: 0.3, s: 0, r: 0.1, dest: chan(R, 0.2, 0, 0.3, 0.25) });
-      R.plk = Mono(R, { waves: [['square', 0, 0.5], ['sawtooth', 5, 0.4]], cut: 1500, q: 1.5, fenv: 4200, fdec: 0.1, a: 0.002, d: 0.25, s: 0.25, r: 0.06, dest: chan(R, 0.26, 0.2, 0.25, 0.3) });
-    },
-    bar(R, b) {
-      const I = R.info[b], s = I.sec, i = I.i, ch = chordAt(I, 0), k = R.kit, t0 = R.T(b, 0);
-      const kick = (t, v) => hit(R, k.kick8, t, v, R.kk);
-      const snare = (t, v) => { hit(R, k.snare, t, v, R.sn); hit(R, k.clap, t, v * 0.8, R.sn); };
-      const hat = (t, v) => hit(R, k.hat, t, v * (0.85 + 0.3 * R.rnd()), R.hh);
-      const drop = s === 'drop' || s === 'dropB';
-      // sidechain pump on every beat
-      const depth = drop ? 0.12 : s === 'intro' ? 0.5 : s === 'build' ? 0.45 : 0.4;
-      for (let q = 0; q < 4; q++) {
-        const t = R.T(b, q * 4);
-        R.sc.gain.setTargetAtTime(depth, t, 0.004); R.sc.gain.setTargetAtTime(1, t + 0.03, R.beat * 0.2);
-      }
-      // drums
-      if (s === 'intro') {
-        if (i === 0) { R.chLP.frequency.setValueAtTime(1100, t0); R.chLP.frequency.exponentialRampToValueAtTime(6500, R.T(b + 4, 0)); hit(R, k.crash, t0, 0.8, R.cr); }
-        pat(R, b, i < 2 ? 'x.x.x.x.x.x.x.x.' : 'xgxgxgxgxgxgxgxg', hat);
-        pat(R, b, 'x...x...x...x...', (t, v) => kick(t, 0.8));
-        if (i >= 1) pat(R, b, '....x.......x...', (t, v) => snare(t, 0.7));
-        if (i === 3) { pat(R, b, '..............xx', snare); noiseSweep(R, R.fx, t0, R.barSec, 600, 9000, 0.02, 0.5, 1.2); }
-      } else if (s === 'verse') {
-        pat(R, b, i % 2 ? 'x.......x.x...x.' : 'x.......x.x.....', kick);
-        pat(R, b, '....x.......x...', snare);
-        pat(R, b, i % 4 === 3 ? 'x.x.x.x.x.xxxxxx' : 'x.x.x.xxx.x.x.xx', hat);
-        if (i === 0) hit(R, k.crash, t0, 0.7, R.cr);
-      } else if (s === 'build') {
-        if (i === 0) { R.chLP.frequency.setValueAtTime(900, t0); R.chLP.frequency.exponentialRampToValueAtTime(7000, R.T(b + 4, 0) - 0.05); }
-        pat(R, b, i < 3 ? 'x...x...x...x...' : 'x...x...x.......', kick);
-        if (i === 0) pat(R, b, 'x...x...x...x...', snare);
-        else if (i === 1) pat(R, b, 'x.x.x.x.x.x.x.x.', (t, v, e) => snare(t, 0.5 + e / 32));
-        else if (i === 2) roll(R, b, 0, 16, k.snare, R.sn, 0.55, 0.85);
-        else roll(R, b, 0, 12, k.snare, R.sn, 0.8, 1.1, 2);
-        noiseSweep(R, R.fx, t0, R.barSec, 400 * Math.pow(2, i), 400 * Math.pow(2, i + 1), 0.1 + 0.12 * i, 0.22 + 0.12 * i, 1.4);
-        if (i === 3) rise(R, R.fx, t0, R.barSec * 0.75, 65, 77, 0.35);
-      } else {
-        if (i === 0) { R.chLP.frequency.setValueAtTime(7000, t0); hit(R, k.crash, t0, 1, R.cr); hit(R, k.boom, t0, 0.5, R.kk); }
-        if (i === 4) hit(R, k.crash, t0, 0.8, R.cr);
-        pat(R, b, i % 2 ? 'x..x......x...x.' : 'x.........x.....', kick);
-        pat(R, b, '........x.......', snare);
-        if (s === 'drop') pat(R, b, i % 2 ? 'x.x.x.x.x.x.xxxx' : 'x.x.x.x.x.x.x.x.', hat);
-        else { pat(R, b, 'xgxxxgxxxgxxxgxx', hat); pat(R, b, 'xoxoxoxoxoxo', (t, v) => hit(R, k.hatO, t, v * 0.5, R.oh)); }
-        if (s === 'dropB' && i === 7) roll(R, b, 8, 16, k.snare, R.sn, 0.5, 1.0);
-        if (s === 'drop' && i === 7) pat(R, b, '............x.xx', snare);
-      }
-      // supersaw chords (not in the verse, where plucks carry the harmony)
-      const vs = cv(ch, 60); const all = [rootIn(ch.root, 48)].concat(vs, [vs[0] + 12]);
-      if (s !== 'verse') {
-        pad(R, R.chLP, t0, R.barSec, all, { a: drop ? 0.01 : 0.08, r: 0.18, lvl: drop ? 0.06 : 0.042, bend: drop ? 70 : 0 });
-      } else {
-        pad(R, R.chLP, t0, R.barSec, vs, { a: 0.2, r: 0.3, lvl: 0.035, cut: 1400 });
-      }
-      // chord gate: drop B stutters, drop A wobbles on the last beat of every other bar
-      if (s === 'dropB') {
-        const GP = i % 2 ? 'x.xx.x.xx.x.xxxx' : 'x-x.x-x.x-x.x-xx';
-        for (let e = 0; e < 16; e++) R.gate.gain.setTargetAtTime(GP[e] === '.' ? 0.12 : 1, R.T(b, e), 0.006);
-      } else if (s === 'drop' && i % 2 === 1) {
-        for (let e = 0; e < 6; e++) R.gate.gain.setTargetAtTime(e % 2 ? 0.2 : 1, R.T(b, 12) + e * R.beat / 6, 0.006);
-        R.gate.gain.setTargetAtTime(1, R.T(b + 1, 0) - 0.004, 0.003);
-      } else if (i === 0) R.gate.gain.setTargetAtTime(1, t0, 0.005);
-      // sub bass
-      const sb = rootIn(ch.root, 29);
-      if (drop) { R.sub.note(t0, sb, R.s16 * 9.5, 1, 0.02); R.sub.note(R.T(b, 10), sb + (i % 2 ? 12 : 0), R.s16 * 5.5, 0.95, 0.02); }
-      else if (s === 'verse' || s === 'build') { R.sub.note(t0, sb, R.s16 * 7.5, 0.9); R.sub.note(R.T(b, 8), sb, R.s16 * 7.5, 0.85); }
-      else R.sub.note(t0, sb, R.barSec * 0.95, 0.75);
-      // plucks in the verse
-      if (s === 'verse') {
-        const pv = cv(ch, 60);
-        pat(R, b, i % 2 ? 'x..x..x...x.x...' : 'x..x..x...x..x..', (t, v) => R.pluck.hit(t, pv, R.s16 * 1.5, v * 0.9));
-        playMel(R, R.plk, 'verse', b, { vel: 0.9 });
-      }
-      // vocal chops
-      const chopFn = (t, e, kk) => R.form.vowel(t, CHOPV[kk % CHOPV.length], 0.006);
-      if (s === 'intro') playMel(R, R.chop, 'intro', b, { vel: 0.55, before: chopFn, leg: 0.85 });
-      else if (s === 'build') playMel(R, R.chop, 'build', b, { vel: 0.6 + 0.12 * i, before: chopFn, leg: 0.7 });
-      else if (drop) playMel(R, R.chop, s, b, { vel: 1, before: chopFn, leg: 0.85, glide: 0.008 });
-    }
-  });
 
   // ---------------------------------------------------------------- layers
   function dawnDef(season, bpm, rootPc) {
@@ -949,12 +377,14 @@
       }
     });
   }
-  const DEFS = {
-    home: HOME, map: MAP, 'battle-capricorn': CAP, 'battle-aquarius': AQU,
-    'dawn-capricorn': dawnDef('capricorn', CAP.bpm, 2), 'dawn-aquarius': dawnDef('aquarius', AQU.bpm, 5),
-    'clock-capricorn': clockDef('capricorn', CAP.bpm), 'clock-aquarius': clockDef('aquarius', AQU.bpm)
-  };
-  const NORM = { home: 1, map: 1, 'battle-capricorn': 1, 'battle-aquarius': 1 }; // full tracks are normalised to the music target
+  // Dawn and clock-warning layers, tempo-locked to the two battle clips (Thunderhead Charge: E minor, 168 BPM;
+  // Crimson Eclipse: D minor, 190 BPM). Only hats, a tom tick, a rising saw and a noise sweep: no voices.
+  const LAYER_CLIPS = { metal: { bpm: 168, rootPc: 4 }, jmetal: { bpm: 190, rootPc: 2 } };
+  const DEFS = {};
+  for (const id in LAYER_CLIPS) {
+    DEFS['dawn-' + id] = dawnDef(id, LAYER_CLIPS[id].bpm, LAYER_CLIPS[id].rootPc);
+    DEFS['clock-' + id] = clockDef(id, LAYER_CLIPS[id].bpm);
+  }
 
   // storm stem, synthesised sample by sample: rain (band-limited noise, droplets) and two thunder rolls
   async function stormData(sr, len) {
@@ -1020,7 +450,7 @@
     for (const d of chans) d.fill(0, frames);
     return { peak, rms, gain: g, raw };
   }
-  // maxBars: render only the first bars (the quick-start loop that plays while the full track renders)
+  // maxBars: render only the first bars
   function renderDef(def, rate, maxBars) {
     const O = OAC();
     if (!O) return Promise.reject(new Error('no OfflineAudioContext'));
@@ -1030,7 +460,7 @@
     try { oc = new O(2, Math.round((L + tail) * rate), rate); }
     catch (e) { try { rate = 44100; oc = new O(2, Math.round((L + tail) * rate), rate); } catch (e2) { return Promise.reject(e2); } }
     const sr = oc.sampleRate, frames = Math.round(L * sr);
-    return kitWarm(oc).then(() => ensWarm(oc, def.tables)).then(() => new Promise((resolve, reject) => {
+    return kitWarm(oc).then(() => new Promise((resolve, reject) => {
       let schedMs = 0;
       const R = makeRig(oc, def, oc.length / sr);
       // one bar per segment, scheduled one bar ahead: nodes waiting to start still cost CPU every render quantum,
@@ -1057,7 +487,7 @@
       const fin = async rb => {
         if (done) return; done = true;
         try {
-          const st = await postProcess(rb, frames, NORM[def.id] ? (def.normGain || true) : false);
+          const st = await postProcess(rb, frames, false);
           resolve({ buffer: rb, frames, loopEnd: frames / sr, ms: Date.now() - t0, schedMs, peak: st.peak, rms: st.rms, gain: st.gain, raw: st.raw, rate: sr });
         } catch (e) { reject(e); }
       };
@@ -1071,12 +501,11 @@
     for (let ch = 0; ch < 2; ch++) b.getChannelData(ch).set(st.data[ch].subarray(0, st.frames));
     return { buffer: b, frames: st.frames, loopEnd: st.frames / rate, ms: Date.now() - t0, rate };
   }
-  const INTRO_BARS = 4;
   function renderKey(key, c, rate) {
     if (key === 'storm') return renderStorm(c, rate);
-    const intro = /#intro$/.test(key), def = DEFS[key.replace(/#intro$/, '')];
-    if (!def) return Promise.reject(new Error('audio: unknown track ' + key));
-    return renderDef(def, rate, intro ? INTRO_BARS : 0);
+    const def = DEFS[key];
+    if (!def) return Promise.reject(new Error('audio: unknown layer ' + key));
+    return renderDef(def, rate, 0);
   }
 
   // ===================================================================================================
@@ -1239,14 +668,19 @@
   };
   const DUCK = { cutin: [0.45, 0.7], catch: [0.5, 1.1], win: [0.45, 1.8], loss: [0.5, 1.6], merge: [0.6, 1.2], slam: [0.8, 0.25] };
 
+
   // ===================================================================================================
   // Live engine
   // ===================================================================================================
-  const MUSIC_BASE = 0.7, SFX_BASE = 1.0, XFADE = 0.8;
+  const MUSIC_BASE = 0.7, SFX_BASE = 1.0, XFADE = 0.6;
+  const CLIP_ORDER = ['pop', 'metal', 'jpop', 'jmetal']; // idle render order after the first clip
+  const IDLE_GAP = 1500;
   const E = {
     ctx: null, nodes: null, sx: null, vol: { music: 0.7, sfx: 0.9 }, userPaused: false, hidden: false,
     wantKey: null, cur: null, flags: { dawn: false, clock: false, storm: false }, stormNode: null,
-    bufs: {}, jobs: {}, queue: [], busy: false, prefetched: false, errors: []
+    pcm: {},      // clip id -> { L, R (Int16Array), frames, sr, loopStart, loopEnd, bpm, ms }
+    bufs: {},     // layer / storm renders
+    jobs: {}, queue: [], busy: false, failed: {}, errors: [], starting: null, idleTimer: null, conv: {}, switches: []
   };
   function buildGraph(c) {
     const comp = c.createDynamicsCompressor();
@@ -1274,71 +708,87 @@
     if (!c || c.state !== 'running' || typeof c.suspend !== 'function') return;
     try { const p = c.suspend(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
   }
-  // Music renders at 32 kHz (16 kHz bandwidth): about 30% less CPU and memory than 44.1/48 kHz, and the buffers
-  // play back resampled to the device rate.
+  // layers render at 32 kHz (they are hats and a riser); the clips render at the engine's own 44.1 kHz
   const RENDER_RATE = 32000;
-  function renderRate() { return RENDER_RATE; }
-  function isBattle(k) { return !!k && k.indexOf('battle-') === 0; }
-  function seasonOf(k) { return k.replace(/#intro$/, '').slice(k.indexOf('-') + 1); }
-  const THEMES = { capricorn: 1, aquarius: 1 };
+  const isBattle = k => k === 'metal' || k === 'jmetal';
+  function uiState() { const U = SB.ui || {}; return { screen: U.cur && U.cur.screen, mode: U.battle && U.battle.mode }; }
   function keyFor(id, opts) {
-    if (id === 'battle') { const s = opts && opts.season; return 'battle-' + (THEMES[s] ? s : 'capricorn'); }
-    if (id === 'observatory') return 'home';
-    if (id === 'home' || id === 'map') return id;
+    const u = uiState();
+    if (id === 'battle') { const m = (opts && opts.mode) || u.mode; return m === 'boss' ? 'jmetal' : 'metal'; }
+    if (id === 'victory' || id === 'opening' || id === 'results' || id === 'title') return 'jpop';
+    if (id === 'home' || id === 'map' || id === 'observatory') return u.screen === 'tutorial' || u.screen === 'results' || u.screen === 'title' ? 'jpop' : 'pop';
+    if (CLIP_ORDER.indexOf(id) >= 0) return id;
     return 'none';
   }
-  function guessSeason() { // only used to prefetch; Capricorn ~22 Dec - 19 Jan, Aquarius ~20 Jan - 18 Feb
-    const d = new Date(), m = d.getMonth() + 1, day = d.getDate();
-    return (m === 1 && day >= 20) || (m === 2 && day <= 18) ? 'aquarius' : 'capricorn';
-  }
 
-  // render queue: one at a time; requested keys jump the queue, prefetches wait their turn with a gap
+  // ---------------------------------------------------------------- render queue (one job at a time)
+  // jobs: 'clip:<id>' (SB.musicEngine) and layer keys ('dawn-metal', 'clock-jmetal', 'storm'); requested jobs jump
+  // the queue, idle prefetches wait their turn.
+  function have(key) { return key.indexOf('clip:') === 0 ? !!E.pcm[key.slice(5)] : !!E.bufs[key]; }
   function ensure(key, urgent) {
-    if (E.bufs[key]) return Promise.resolve(E.bufs[key]);
-    let j = E.jobs[key];
-    if (!j) {
-      j = E.jobs[key] = { key, urgent: !!urgent };
-      j.p = new Promise((res, rej) => { j.res = res; j.rej = rej; });
-      j.p.catch(() => {});
-      if (urgent) E.queue.unshift(key); else E.queue.push(key);
-    } else if (urgent && !j.urgent) {
-      j.urgent = true; const i = E.queue.indexOf(key); if (i > 0) { E.queue.splice(i, 1); E.queue.unshift(key); }
-    }
+    if (have(key) || E.failed[key]) return;
+    if (E.jobs[key]) { if (urgent) { E.jobs[key].urgent = true; const i = E.queue.indexOf(key); if (i > 0) { E.queue.splice(i, 1); E.queue.unshift(key); } } return; }
+    // a clip needed now stops an idle clip render at its next segment (it is rendered again later, in idle time)
+    if (urgent && key.indexOf('clip:') === 0 && E.busy && E.busyKey && E.busyKey.indexOf('clip:') === 0 && E.jobs[E.busyKey] && !E.jobs[E.busyKey].urgent) E.jobs[E.busyKey].abort = true;
+    E.jobs[key] = { key, t: Date.now(), urgent: !!urgent };
+    if (urgent) E.queue.unshift(key); else E.queue.push(key);
     pump();
-    return j.p;
+  }
+  function runJob(key) {
+    if (key.indexOf('clip:') === 0) {
+      const ME = SB.musicEngine;
+      if (!ME || !ME.available) return Promise.reject(new Error('no music engine / OfflineAudioContext'));
+      // with music already playing (or nothing waiting on it) render one segment at a time: ~1/3 of the peak memory
+      // and shorter main-thread tasks, ~1.6x the wall-clock time; in silence, render the segments in parallel
+      const job = E.jobs[key];
+      return ME.clip(key.slice(5), { sequential: !!E.cur || !job.urgent, abort: () => !!job.abort && !job.urgent }).then(r => { E.pcm[r.id] = r; });
+    }
+    if (key !== 'storm' && !OAC()) return Promise.reject(new Error('no OfflineAudioContext'));
+    return renderKey(key, E.ctx, RENDER_RATE).then(r => { E.bufs[key] = r; });
   }
   function pump() {
     if (E.busy || !E.queue.length || !E.ctx) return;
-    if (!OAC() && E.queue[0] !== 'storm') { const k = E.queue.shift(); E.errors.push(k + ': no OfflineAudioContext'); E.jobs[k].rej(new Error('no OfflineAudioContext')); return pump(); }
-    const key = E.queue.shift(), j = E.jobs[key];
-    E.busy = true;
-    renderKey(key, E.ctx, renderRate()).then(r => {
-      E.bufs[key] = r; j.res(r);
-      if (key === 'home' && !E.prefetched) { E.prefetched = true; prefetch(); }
-      if (isBattle(key) && !/#intro$/.test(key)) evictOtherSeasons(seasonOf(key));
-    }, e => { E.errors.push(key + ': ' + String(e && e.message || e)); delete E.jobs[key]; j.rej(e); })
-      .then(() => {
-        E.busy = false; refresh();
-        const next = E.queue.length ? E.jobs[E.queue[0]] : null;
-        setTimeout(pump, next && !next.urgent ? 700 : 0);
-      });
+    const key = E.queue.shift();
+    E.busy = true; E.busyKey = key;
+    runJob(key).catch(e => {
+      const msg = String(e && e.message || e);
+      if (msg === 'aborted') E.aborted = (E.aborted || 0) + 1; else { E.failed[key] = true; E.errors.push(key + ': ' + msg); }
+    }).then(() => { delete E.jobs[key]; E.busy = false; E.busyKey = null; refresh(); if (E.queue.length) setTimeout(pump, 0); else scheduleIdle(); });
   }
-  // keep one season's battle music in memory: drop the other season's theme and layers (never the one playing)
-  function evictOtherSeasons(keep) {
-    for (const sx in THEMES) if (sx !== keep && !(E.cur && E.cur.key === 'battle-' + sx)) ['battle-', 'dawn-', 'clock-'].forEach(p => evict(p + sx));
-  }
-  function evict(key) { delete E.bufs[key]; delete E.bufs[key + '#intro']; if (E.jobs[key] && E.bufs[key] === undefined && E.queue.indexOf(key) < 0) delete E.jobs[key]; if (E.jobs[key + '#intro'] && E.queue.indexOf(key + '#intro') < 0) delete E.jobs[key + '#intro']; }
-  // an urgent music request with nothing rendered: queue the full track, then its 4-bar quick start in front of it
-  function ensureMusic(key) {
-    if (E.bufs[key]) return;
-    if (NORM[key] && !E.bufs[key + '#intro'] && !E.jobs[key]) ensure(key + '#intro', true); // starts at once
-    ensure(key, true);
-  }
-  function prefetch() {
-    const s = guessSeason();
-    ensure('battle-' + s); ensure('map'); ensure('dawn-' + s); ensure('clock-' + s);
+  // idle prefetch of the clips not rendered yet: never starts while a fight is on screen (it waits for the next screen)
+  function scheduleIdle() {
+    if (E.idleTimer || !E.ctx) return;
+    const next = CLIP_ORDER.find(id => !E.pcm[id] && !E.failed['clip:' + id] && !E.jobs['clip:' + id]);
+    if (!next) return;
+    E.idleTimer = setTimeout(() => {
+      E.idleTimer = null;
+      if (E.busy || E.queue.length) return; // pump() calls scheduleIdle() again when it is done
+      if (uiState().screen === 'battle' || E.hidden) { scheduleIdle(); return; }
+      ensure('clip:' + next, false);
+    }, IDLE_GAP);
   }
 
+  // ---------------------------------------------------------------- playback
+  // 16-bit PCM -> float AudioBuffer, in chunks with yields (about 1.5 M frames per clip)
+  function clipBuffer(id) {
+    if (E.conv[id]) return E.conv[id];
+    const r = E.pcm[id], c = E.ctx;
+    const p = (async () => {
+      const b = c.createBuffer(2, r.frames, r.sr), CH = 1 << 17, k = 1 / 32767;
+      for (let ch = 0; ch < 2; ch++) {
+        const d = b.getChannelData(ch), s = ch ? r.R : r.L;
+        for (let a = 0; a < r.frames; a += CH) {
+          const e = Math.min(r.frames, a + CH);
+          for (let i = a; i < e; i++) d[i] = s[i] * k;
+          if (e < r.frames) await yieldUI();
+        }
+      }
+      return b;
+    })();
+    E.conv[id] = p;
+    p.then(() => { delete E.conv[id]; }, () => { delete E.conv[id]; });
+    return p;
+  }
   function holdAndRamp(param, now, to, dur) {
     try {
       if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
@@ -1346,43 +796,57 @@
       param.linearRampToValueAtTime(to, now + dur);
     } catch (e) { setP(param, to); }
   }
+  // fade-out over dur in two linear segments (1 -> 0.707 -> 0): with the matching fade-in the crossfade keeps its power
+  function fadeOut(param, now, dur) {
+    try {
+      let v = 1;
+      if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
+      else { v = param.value; param.cancelScheduledValues(now); param.setValueAtTime(v, now); }
+      param.linearRampToValueAtTime(0.707 * (param.cancelAndHoldAtTime ? 1 : v), now + dur / 2);
+      param.linearRampToValueAtTime(0, now + dur);
+    } catch (e) { holdAndRamp(param, now, 0, dur); }
+  }
   function stopTrack(tr, now, fade) {
-    holdAndRamp(tr.g.gain, now, 0, fade);
+    fadeOut(tr.g.gain, now, fade);
     const tStop = now + fade + 0.05;
     try { tr.src.stop(tStop); } catch (e) { /* ignore */ }
     for (const k in tr.layers) { try { tr.layers[k].src.stop(tStop); } catch (e) { /* ignore */ } }
     const nodes = [tr.src, tr.g]; for (const k in tr.layers) nodes.push(tr.layers[k].src, tr.layers[k].g);
-    setTimeout(() => disc(nodes), (fade + 0.3) * 1000);
+    setTimeout(() => { disc(nodes); try { tr.src.buffer = null; } catch (e) { /* some browsers refuse; the node is gone anyway */ } }, (fade + 0.3) * 1000);
   }
-  // the full track finished while its quick-start loop plays: switch at the same position, sample-accurately
-  function swapToFull() {
-    const c = E.ctx, cur = E.cur, r = E.bufs[cur.key];
-    const now = c.currentTime + 0.05, L = cur.r.loopEnd, p = ((now - cur.t0) % L + L) % L;
-    const src = c.createBufferSource(); src.buffer = r.buffer; src.loop = true; src.loopStart = 0; src.loopEnd = r.loopEnd;
-    src.connect(cur.g); src.start(now, p);
-    const old = cur.src; try { old.stop(now); } catch (e) { /* ignore */ }
-    setTimeout(() => disc([old]), 600);
-    cur.src = src; cur.r = r; cur.partial = false; cur.t0 = now - p;
-    delete E.bufs[cur.key + '#intro'];
-  }
-  function startTrack(key, r, partial) {
-    const c = E.ctx, now = c.currentTime + 0.03;
+  function startTrack(key, buf) {
+    const c = E.ctx, now = c.currentTime + 0.03, r = E.pcm[key];
+    const had = E.cur ? E.cur.key : null;
     if (E.cur) stopTrack(E.cur, now, XFADE);
-    const g = gainN(c, 0); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + XFADE * 0.75);
+    const g = gainN(c, 0), gp = g.gain;
+    gp.setValueAtTime(0, now);
+    if (had) { gp.linearRampToValueAtTime(0.707, now + XFADE / 2); gp.linearRampToValueAtTime(1, now + XFADE); }
+    else gp.linearRampToValueAtTime(1, now + 0.25); // first clip: a short fade-in
     g.connect(E.nodes.musicG);
-    const src = c.createBufferSource(); src.buffer = r.buffer; src.loop = true; src.loopStart = 0; src.loopEnd = r.loopEnd;
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = r.loopStart; src.loopEnd = r.loopEnd;
     src.connect(g); src.start(now, 0);
-    E.cur = { key, src, g, t0: now, r, layers: {}, partial: !!partial };
-    if (isBattle(key)) evictOtherSeasons(seasonOf(key));
+    E.cur = { key, src, g, t0: now, r, layers: {} };
+    E.switches.push({ from: had, to: key, at: +now.toFixed(3), xfade: had ? XFADE : 0.25 });
+    if (E.switches.length > 40) E.switches.shift();
+  }
+  function startClip(key) {
+    if (E.starting) return; // the start in flight calls refresh() when it is done, which picks up the newest wish
+    E.starting = key;
+    clipBuffer(key).then(buf => {
+      E.starting = null;
+      if (E.ctx && E.wantKey === key && !(E.cur && E.cur.key === key)) startTrack(key, buf);
+      refresh();
+    }, e => { E.starting = null; E.failed['clip:' + key] = true; E.errors.push(key + ': ' + String(e && e.message || e)); refresh(); });
   }
   function syncLayers() {
     const cur = E.cur; if (!cur || !isBattle(cur.key) || !E.ctx) return;
-    const s = seasonOf(cur.key), c = E.ctx;
+    const c = E.ctx;
     for (const name of ['dawn', 'clock']) {
-      const on = E.flags[name], L = cur.layers[name], key = name + '-' + s;
+      const on = E.flags[name], L = cur.layers[name], key = name + '-' + cur.key;
       if (on && !L) {
         const r = E.bufs[key];
         if (!r) { ensure(key, true); continue; }
+        // the clip's bar grid runs on from t0 (the loop spans whole bars), so the layer joins in phase
         const now = c.currentTime + 0.03, off = ((now - cur.t0) % r.loopEnd + r.loopEnd) % r.loopEnd;
         const g = gainN(c, 0); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + 0.25); g.connect(cur.g);
         const src = c.createBufferSource(); src.buffer = r.buffer; src.loop = true; src.loopStart = 0; src.loopEnd = r.loopEnd;
@@ -1401,7 +865,7 @@
     const c = E.ctx;
     if (E.flags.storm && !E.stormNode) {
       const r = E.bufs.storm;
-      if (!r) { ensure('storm', true); return; }
+      if (!r) { ensure('storm', !E.queue.length); return; }
       const now = c.currentTime + 0.03, g = gainN(c, 0);
       g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.55, now + 1.5); g.connect(E.nodes.musicG);
       const src = c.createBufferSource(); src.buffer = r.buffer; src.loop = true; src.loopStart = 0; src.loopEnd = r.loopEnd;
@@ -1419,12 +883,10 @@
     const key = E.wantKey;
     if (!key || key === 'none') { if (E.cur) { stopTrack(E.cur, E.ctx.currentTime, XFADE); E.cur = null; } }
     else if (!E.cur || E.cur.key !== key) {
-      const r = E.bufs[key], ri = E.bufs[key + '#intro'];
-      if (r) startTrack(key, r);
-      else if (ri) { startTrack(key, ri, true); ensure(key, true); }
-      else ensureMusic(key);
-    } else if (E.cur.partial && E.bufs[key]) swapToFull();
-    if (E.cur && isBattle(E.cur.key)) { const s = seasonOf(E.cur.key); ensure('dawn-' + s); ensure('clock-' + s); }
+      if (E.pcm[key]) startClip(key);
+      else ensure('clip:' + key, true); // the clip playing now (if any) keeps playing until this one is ready
+    }
+    if (E.cur && isBattle(E.cur.key)) { ensure('dawn-' + E.cur.key); ensure('clock-' + E.cur.key); }
     syncLayers();
     applyStorm();
   }
@@ -1454,19 +916,18 @@
       document.addEventListener('pointerdown', onGesture, { passive: true });
       document.addEventListener('touchend', onGesture, { passive: true });
     } catch (e) { /* ignore */ }
-    const first = E.wantKey && E.wantKey !== 'none' ? E.wantKey : 'home';
-    ensureMusic(first);
-    if (first !== 'home') ensure('home');
-    refresh();
+    // the tap that called init() usually opens a screen right after: start once that screen has asked for its clip
+    setTimeout(() => { if (!E.wantKey) E.wantKey = keyFor('home'); refresh(); scheduleIdle(); }, 0);
   }
-  function music(id, opts) {
-    const key = keyFor(id, opts);
+  function setWant(key) {
     if (key === E.wantKey) return;
     if (isBattle(key)) { E.flags.dawn = false; E.flags.clock = false; }
     E.wantKey = key;
     refresh();
   }
+  function music(id, opts) { setWant(keyFor(id, opts)); }
   function sfx(name) {
+    if (name === 'win' && uiState().screen === 'battle') setWant('jpop'); // the victory panel gets the J-pop clip
     const fn = SFX[name];
     if (!fn || !E.ctx || !running() || E.hidden || E.userPaused || E.vol.sfx <= 0) return;
     try {
@@ -1486,6 +947,12 @@
     if (v.sfx != null) E.vol.sfx = clamp01(v.sfx, E.vol.sfx);
     if (E.ctx) applyVolume(E.ctx.currentTime);
   }
+  function memoryMB() {
+    let pcm = 0; for (const k in E.pcm) pcm += E.pcm[k].frames * 4;
+    let lay = 0; for (const k in E.bufs) { const b = E.bufs[k].buffer; if (b) lay += b.length * b.numberOfChannels * 4; }
+    const playing = E.cur ? E.cur.r.frames * 8 : 0;
+    return { pcm: +(pcm / 1048576).toFixed(1), playing: +(playing / 1048576).toFixed(1), layers: +(lay / 1048576).toFixed(1) };
+  }
 
   SB.audio = {
     init,
@@ -1503,12 +970,14 @@
       return {
         inited: !!E.ctx, ctxState: E.ctx ? E.ctx.state : 'none', want: E.wantKey, playing: E.cur ? E.cur.key : null,
         layers: E.cur ? Object.keys(E.cur.layers) : [], storm: !!E.stormNode, flags: Object.assign({}, E.flags),
-        rendered: Object.keys(E.bufs).map(k => ({ key: k, ms: E.bufs[k].ms, seconds: +(E.bufs[k].loopEnd).toFixed(2) })),
-        queue: E.queue.slice(), voices: liveVoices, errors: E.errors.slice()
+        clips: Object.keys(E.pcm).map(k => ({ id: k, ms: E.pcm[k].ms, mode: E.pcm[k].mode, seconds: +(E.pcm[k].frames / E.pcm[k].sr).toFixed(2), loop: [+E.pcm[k].loopStart.toFixed(3), +E.pcm[k].loopEnd.toFixed(3)] })),
+        rendered: Object.keys(E.bufs), queue: E.queue.slice(), busy: E.busy, busyKey: E.busyKey || null, aborted: E.aborted || 0, switches: E.switches.slice(),
+        musicGain: E.nodes ? E.nodes.musicG.gain.value : 0, memoryMB: memoryMB(), voices: liveVoices, errors: E.errors.slice()
       };
     },
+    CLIPS: CLIP_ORDER.slice(),
     SFX_NAMES: Object.keys(SFX),
-    _test: { DEFS, renderKey, renderDef, SFX, sxRig, buildGraph, stormData, MUSIC_BASE, SFX_BASE, volGain, E, makeRig, Mono, Chordy, Guitar, pad, ensVoice, track, noteNum }
+    _test: { DEFS, renderKey, renderDef, SFX, sxRig, buildGraph, stormData, MUSIC_BASE, SFX_BASE, XFADE, volGain, E, keyFor, makeRig, track, noteNum }
   };
 })(globalThis.SB = globalThis.SB || {});
 if (typeof module !== 'undefined') module.exports = globalThis.SB;

@@ -595,7 +595,7 @@
       if (sp.face) head.appendChild(h('div', 'coach-face', portrait(sp.face, 'idle', 'face')));
       head.appendChild(fit((steps.length > 1 ? (i + 1) + ' of ' + steps.length + ' · ' : '') + sp.title, { max: 15, min: 12, lines: 2, cls: 'gold coach-title' }));
       card.appendChild(head);
-      card.appendChild(fit(sp.text, { max: 15, min: 12, lines: 7, cls: 'coach-text' }));
+      { const d = h('div', 'coach-text'); d.textContent = sp.text; card.appendChild(d); }
       const row = h('div', 'row2 coach-btns');
       if (i < steps.length - 1) {
         row.appendChild(btn('Skip the tour', { cls: 'small', id: 'coach-skip', max: 14, onClick: close }));
@@ -678,7 +678,7 @@
     S.forEach(([title, paras]) => {
       const p = h('div', 'set-sec panel');
       p.appendChild(fit(title, { max: 15, min: 12, lines: 2, cls: 'gold dela-s' }));
-      paras.forEach(t => p.appendChild(fit(t, { max: 14, min: 12, lines: 8, cls: 'howto-p' })));
+      paras.forEach(t => { const d = h('div', 'howto-p'); d.textContent = t; p.appendChild(d); });
       scroll.appendChild(p);
     });
     const end = h('div', 'set-sec panel');

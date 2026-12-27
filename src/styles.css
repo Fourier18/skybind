@@ -657,3 +657,9 @@ a.live-link { display: flex; align-items: center; justify-content: center; text-
 .sc2-face.me { position: absolute; left: 0; right: 70px; top: 0; bottom: 0; }
 .sc2-face.foe { position: absolute; right: 6px; top: 20px; width: 84px; height: 84px; border-radius: 50%; overflow: hidden; border: 3px solid var(--magenta); background: #1a0f4a; }
 .sc2-box { margin-top: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+/* v0.3.4: How to play scrolls; long walkthrough text scrolls inside its card */
+.howto { height: 100%; display: flex; flex-direction: column; }
+.howto .set-scroll { min-height: 0; -webkit-overflow-scrolling: touch; padding-bottom: 40px; }
+.howto-p { font-size: 14px; line-height: 1.4; white-space: normal; overflow: visible; }
+.coach-card { max-height: 78%; overflow-y: auto; }
+.coach-text { font-size: 15px; line-height: 1.4; }

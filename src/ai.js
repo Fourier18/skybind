@@ -37,7 +37,7 @@
       if (wild) return null;
       if (!ls.length) return null;
       let best = ls[0], bv = -1;
-      ls.forEach(l => { const u = op.lanes[l]; const v = u.power * 2 + u.maxGuard + (u.tier === 3 || u.tier === 'drift' ? 10 : 0); if (v > bv) { bv = v; best = l; } });
+      ls.forEach(l => { const u = op.lanes[l]; const v = u.power * 2 + u.maxGuard + (u.tier === 3 || u.tier === 'drift' || u.tier === 'star' ? 10 : 0); if (v > bv) { bv = v; best = l; } });
       return { kind: 'finisher', target: { side: other(side), lane: best } };
     }
     if (F.leaderDmg) return op.leader && F.leaderDmg >= 4 ? { kind: 'finisher' } : null;

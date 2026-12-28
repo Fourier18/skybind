@@ -672,10 +672,10 @@
       ['Today\u2019s sky', ['The real Sun, Moon and planets are computed on your phone for today\u2019s date. The first box on the sky card says what they do: which creatures roam more, which element costs 1 less Starlight, and what the weather boosts.', 'Season signs follow the calendar; Star signs are the real constellations, 13 with Ophiuchus. The gap between them is the Drift. Sky events such as full moons, eclipses and meteor showers change fights on their day. Today\u2019s sky effects lists every effect with its number.']],
       ['Live weather', ['Tap Use my location or search your city on Home. Clear or hot: fire +1 power. Clouds or fog: earth +1. Rain or snow: water +1. Wind or storm: air +1. Calm: both sides start with 1 extra card.']],
       ['Expeditions', ['Daily expedition: once a day, builds your streak and has a Sky Bounty. Free expeditions open after the daily.', 'On the star map, tap one of the lit stars to travel. Wild fight and Storm front: catch creatures. Rival: a friend tests your deck. Star shrine: heal or take a reward. Boss: the end of the run.', 'Your health carries from fight to fight. Wild wins and shrines heal you. At the end you keep up to 3 of the creatures you caught.']],
-      ['Fights', ['Each side has three lanes. Tap a card, then a lane (or a target for a tactic), then tap Clash!. Both sides reveal and strike at the same time.', 'Cards: Starlight cost top left, Power bottom left, Guard bottom right. Press and hold a card to read it.', 'Starlight: 1 on turn 1, one more each turn, up to 6. It refills every turn.', 'In a lane, the two creatures hit each other. A creature facing an empty lane hits the enemy leader.', 'Elements: water beats fire, fire beats air, air beats earth, earth beats water, for +2 damage.', 'A turn clock runs from your second expedition: when the ring empties, it clashes for you. Every fight ends at dawn. In rival and boss fights, more health at dawn wins.']],
+      ['Fights', ['Each side has three lanes. Tap a card, then a lane (or a target for a tactic), then tap Clash!. Both sides reveal and strike at the same time.', 'Cards: Starlight cost in the star at top left, Power bottom left, Guard bottom right, and the tier on a small tag. Press and hold a card to read it.', 'Starlight: 1 on turn 1, one more each turn, up to 6. It refills every turn.', 'In a lane, the two creatures hit each other. A creature facing an empty lane hits the enemy leader.', 'Elements: water beats fire, fire beats air, air beats earth, earth beats water, for +2 damage.', 'A turn clock runs from your second expedition: when the ring empties, it clashes for you. Every fight ends at dawn. In rival and boss fights, more health at dawn wins.']],
       ['Catching', ['Wild creatures can be caught. Bring one\u2019s Guard to half or less (it glows gold), then tap Bind. Bind costs 1 Starlight and never misses a glowing creature.', 'A creature at 0 Guard shatters and is lost. Tap your own creature to Hold it: it takes hits but doesn\u2019t strike that turn.']],
       ['The Finisher circle', ['The round portrait at the bottom left is your leader\u2019s Finisher meter. Dealing and taking damage fills it to 10. When it glows, tap it and it fires first in the next Clash. Bosses start you part-charged after you rest at the gate.']],
-      ['Merging and the Observatory', ['In the Observatory, tap a card and then a lit partner to merge two copies into the next tier. Two tier 2s with matching sky halves make the rare Drift form. The Sky Album shows which halves you have.']]
+      ['Merging and the Observatory', ['In the Observatory, tap a card and then a lit partner to merge two copies into the next tier. Every creature card shows its tier on a small tag (Tier 1, Tier 2, Tier 3, Drift, Star); the number in the star corner is its Starlight cost. Two tier 2s with matching sky halves make the rare Drift form. Two identical tier 3s fuse into a Star form (power 9, guard 13, still cost 5, the lineage\u2019s strongest trait). Drift and Star forms are final. The Sky Album shows which halves you have.']]
     ];
     S.forEach(([title, paras]) => {
       const p = h('div', 'set-sec panel');
@@ -2528,7 +2528,14 @@
     };
     const showHint = () => {
       panel.innerHTML = '';
-      const t = cards.length ? (sel ? 'Now tap a lit partner, or tap the card again to put it down.' : 'Skyglass: ' + meta().skyglass + '. Merge costs: tier 1 to 2, 40 (your first is free) · tier 2 to 3, 150 · Drift, 250.') : 'Your caught creatures land here. Run an expedition and Bind some!';
+      let t = cards.length ? 'Skyglass: ' + meta().skyglass + '. Merge costs: tier 1 to 2, 40 (your first is free) · tier 2 to 3, 150 · Drift, 250 · two tier 3s into a Star form, 400.' : 'Your caught creatures land here. Run an expedition and Bind some!';
+      if (sel) {
+        const sd = def((SB.meta.find(sel) || {}).cardId), any = cards.some(c => c.uid !== sel && (SB.meta.mergeCheck(sel, c.uid) || {}).ok);
+        if (any) t = 'Now tap a lit partner, or tap the card again to put it down.';
+        else if (sd.tier === 'drift' || sd.tier === 'star') t = sd.name + ' is a final form: it can\u2019t merge any further. Tap it again to put it down.';
+        else if ((SB.meta.find(sel) || {}).loaner) t = 'Loaner cards can\u2019t merge. Catch your own copy first.';
+        else t = 'Nothing lights up: you need a second ' + sd.name + ' to merge with (' + (sd.tier === 3 ? 'two tier 3s make a Star form' : 'two copies make the next tier') + '). Tap it again to put it down.';
+      }
       panel.appendChild(fit(t, { max: 14, min: 12, lines: 3 }));
       refit(panel);
     };
@@ -2555,7 +2562,8 @@
       const ad = def(a.cardId);
       let t = rd.name + ': power ' + rd.power + ', guard ' + rd.guard + ', cost ' + rd.cost + '.';
       if (chk.drift) { const t3 = ad.next ? def(ad.next) : null; t = 'Drift form! ' + rd.name + ' (power ' + rd.power + ', guard ' + rd.guard + ') instead of ' + (t3 ? t3.name : 'tier 3') + '.'; }
-      panel.appendChild(fit(t, { max: 14, min: 12, lines: 2, cls: chk.drift ? 'magenta' : '' }));
+      if (chk.star) t = 'Star form! Two ' + ad.name + 's fuse into ' + rd.name + ': power ' + rd.power + ', guard ' + rd.guard + ', still cost ' + rd.cost + ', with its lineage\u2019s strongest trait. A final form.';
+      panel.appendChild(fit(t, { max: 14, min: 12, lines: 3, cls: chk.drift ? 'magenta' : chk.star ? 'gold' : '' }));
       const cost = chk.cost | 0, can = meta().skyglass >= cost;
       const r2 = h('div', 'row2');
       r2.appendChild(btn(cost === 0 ? 'Merge · free' : can ? 'Merge · ' + cost + ' Skyglass' : 'Need ' + cost + ' Skyglass', { cls: 'primary', id: 'merge-go', max: 15, disabled: !can, short: cost === 0 ? 'Merge' : 'Merge ' + cost, onClick: () => doMerge(ua, ub, res) }));
@@ -2569,10 +2577,19 @@
       if (!r.ok) { sfx('error'); panel.appendChild(fit(r.reason || 'No merge', { max: 13, min: 12, lines: 1, cls: 'danger' })); refit(panel); return; }
       sfx('merge'); burst(resEl, 'merge');
       tryf('flash', () => SB.fx.flash(r.drift ? SB.COLORS.magenta : SB.COLORS.gold));
+      if (r.star) {   // Star form: its own flash moment, a gold starburst over the board with the leader cheering
+        sfx('win');
+        const ov = h('div', 'star-flash'); ov.innerHTML = '<div class="sf-rays"></div><div class="sf-face">' + portrait(meta().leader, 'win', 'bust') + '</div>';
+        const tl = h('div', 'sf-title'); tl.appendChild(fit('\u2605 Star form! \u2605', { max: 30, min: 18, lines: 1, cls: 'dela' })); ov.appendChild(tl);
+        const nm2 = h('div', 'sf-name'); nm2.appendChild(fit(def(r.instance.cardId).name, { max: 20, min: 14, lines: 1, cls: 'gold' })); ov.appendChild(nm2);
+        UI.stage.appendChild(ov); refit(ov);
+        tryf('flash2', () => setTimeout(() => SB.fx.flash(SB.COLORS.goldHi || SB.COLORS.gold), SB.ms(250)));
+        tryf('burst2', () => burst(tl, 'win'));
+      }
       const nm = def(r.instance.cardId).name;
       const msg = r.first ? 'On air: your first merge! ' + nm + ' is born, and it was free. It takes its parent\u2019s place in your deck.'
-        : (r.drift ? 'A Drift form! ' : '') + nm + ' is born! It takes its parent\u2019s place in your deck.';
-      setTimeout(() => UI.go('observatory', { msg, celebrate: !!r.first }), SB.ms(700));
+        : (r.star ? 'A Star form! ' : r.drift ? 'A Drift form! ' : '') + nm + ' is born! It takes its parent\u2019s place in your deck.';
+      setTimeout(() => UI.go('observatory', { msg, celebrate: !!r.first }), SB.ms(r.star ? 2200 : 700));
     };
     renderGrid(); showHint();
     // Mizore cheers the first merge from her booth
@@ -2593,7 +2610,7 @@
     });
     if (lines.length) { drift.appendChild(fit('Drift hints (catch on these dates)', { max: 13, min: 12, lines: 1, cls: 'gold' })); lines.forEach(l => drift.appendChild(fit(l, { max: 13, min: 12, lines: 2 }))); }
   };
-  function tierN(t) { return t === 'drift' ? 4 : (t | 0); }
+  function tierN(t) { return t === 'star' ? 5 : t === 'drift' ? 4 : (t | 0); }
 
   // =====================================================================
   // DECK: 20 slots and the collection

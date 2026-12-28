@@ -682,6 +682,15 @@ a.live-link { display: flex; align-items: center; justify-content: center; text-
 .howto-p { font-size: 14px; line-height: 1.4; white-space: normal; overflow: visible; }
 .coach-card { max-height: 78%; overflow-y: auto; }
 .coach-text { font-size: 15px; line-height: 1.4; }
+/* v0.4.0 Star form flash moment (Observatory) */
+.star-flash { position: absolute; inset: 0; z-index: 950; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 240, 168, .55), rgba(11, 15, 46, .85) 70%); animation: sfIn .35s ease-out; pointer-events: none; }
+.star-flash .sf-rays { position: absolute; inset: -30%; background: repeating-conic-gradient(rgba(255, 240, 168, .35) 0 8deg, transparent 8deg 20deg); animation: sfSpin 6s linear infinite; }
+.star-flash .sf-face { position: relative; width: 70%; height: 46%; }
+.star-flash .sf-title { position: relative; color: #FFF0A8; text-shadow: 0 2px 0 #b3189a, 0 0 16px #FFC93C; width: 90%; text-align: center; }
+.star-flash .sf-name { position: relative; width: 80%; text-align: center; }
+@keyframes sfIn { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
+@keyframes sfSpin { to { transform: rotate(360deg); } }
 
 /* Skybind art.css (agent D): card frames, gems, card states, cut-in band, icons. */
 .card {
@@ -901,6 +910,17 @@ a.live-link { display: flex; align-items: center; justify-content: center; text-
 
 /* v0.2.4: drawn shots fill every crop box (face circles, busts), not only full/tall */
 .hp > .hp-shot { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+
+/* v0.4.0: tier tag on every creature card, and the Star form */
+.card .c-tier { position: absolute; z-index: 4; right: 5%; top: 56%; transform: translateY(-100%); padding: 0 4px; border-radius: 6px;
+  font: 800 9px/14px "M PLUS Rounded 1c", system-ui, sans-serif; color: #FFF0A8; background: rgba(11, 15, 46, .85); border: 1px solid rgba(255, 201, 60, .8); pointer-events: none; white-space: nowrap; }
+.card.size-detail .c-tier { font-size: 12px; line-height: 18px; }
+.card.size-lane .c-tier { font-size: 8px; line-height: 12px; padding: 0 3px; }
+.card .c-tier.t-drift { color: #fff; border-color: var(--magenta, #FF2FB3); background: rgba(80, 10, 60, .9); }
+.card .c-tier.t-star { color: #0B0F2E; background: linear-gradient(180deg, #FFF0A8, #FFC93C); border-color: #fff; }
+.card.tier-star .c-art { background: radial-gradient(circle at 50% 55%, #FFFFFF 0, #FFF0A8 18%, #FFC93C 38%, #3B1D7A 70%, #0B0F2E 100%); }
+.card.tier-star { box-shadow: 0 0 0 2px #FFF0A8, 0 0 14px rgba(255, 201, 60, .9); }
+.card.tier-star .c-art img { filter: drop-shadow(0 0 4px rgba(255, 255, 255, .8)); }
 
 </style>
 </head>
@@ -1184,7 +1204,7 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.3.6';
+  SB.VERSION = '0.4.0';
 
   // ---- Event bus ----
   const handlers = {};
@@ -2865,8 +2885,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     1: { cost: 1, power: 3, guard: 3 },
     2: { cost: 3, power: 4, guard: 6 },
     3: { cost: 5, power: 7, guard: 10 },
-    drift: { cost: 5, power: 8, guard: 10 }
+    drift: { cost: 5, power: 8, guard: 10 },
+    // v0.4.0 Star form: two identical tier 3s. Cost stays 5 so it can still land on turn 5 of a five-turn wild fight
+    // (Starlight caps at 6); it is a bigger step than tier 2 -> 3 and above Drift, and weighs 2.6 in Deck Power.
+    star: { cost: 5, power: 9, guard: 13 }
   };
+  const STAR = { aries: ['starram', 'Ramnova Star'], taurus: ['starbull', 'Bulltitan Star'], gemini: ['startwin', 'Twintempest Star'], cancer: ['starshell', 'Carapax Star'] };
 
   const LINE = [
     // lineage, element, lineage trait, drift trait, [id, name] for tier 1, 2, 3, drift
@@ -2907,8 +2931,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     const lineage = L[0], element = L[1], trait = L[2], dtrait = L[3];
     const mk = function (pair, tier, next, drift) {
       const n = TIER[tier];
-      const pierce = tier === 3 || tier === 'drift';
-      const tr = tier === 'drift' ? dtrait : trait;
+      const pierce = tier === 3 || tier === 'drift' || tier === 'star';
+      const tr = tier === 'drift' || tier === 'star' ? dtrait : trait;
       ALL[pair[0]] = base({
         id: pair[0], name: pair[1], lineage: lineage, tier: tier, element: element,
         cost: n.cost, power: n.power, guard: n.guard,
@@ -2919,7 +2943,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     };
     mk(L[4], 1, L[5][0], null);
     mk(L[5], 2, L[6][0], L[7][0]);
-    mk(L[6], 3, null, null);
+    mk(L[6], 3, STAR[lineage][0], null);
+    mk(STAR[lineage], 'star', null, null);
     mk(L[7], 'drift', null, null);
   });
 
@@ -3028,7 +3053,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     };
   }
 
-  const MERGE_COST = { 1: 40, 2: 150, drift: 250 };
+  const MERGE_COST = { 1: 40, 2: 150, drift: 250, star: 400 };
   // -> { ok, resultId, cost, drift, reason, free?, altId?/altCost? (tier 3 shown beside a Drift result),
   //      driftId?/driftMissing? (tier 2 merges that could have been Drift: 'the Season half' | 'the Star half' | 'both halves') }
   function mergeCheck(a, b, state) {
@@ -3039,7 +3064,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     if (a.loaner || b.loaner) return no('Projections can\u2019t merge');
     const def = ALL[a.cardId];
     if (!def || def.kind !== 'creature') return no('Only creatures merge');
-    if (!def.next) return no(def.tier === 'drift' ? 'Drift forms are final' : def.tier === 3 ? 'Tier 3 is final' : 'This card doesn\u2019t merge');
+    if (!def.next) return no(def.tier === 'drift' ? 'Drift forms are final' : def.tier === 'star' ? 'Star forms are final' : 'This card doesn\u2019t merge');
+    if (def.tier === 3) return { ok: true, resultId: def.next, cost: MERGE_COST.star, drift: false, star: true, reason: '' };
     if (def.tier === 1) {
       const free = !(state && state.firstMergeDone);
       return { ok: true, resultId: def.next, cost: free ? 0 : MERGE_COST[1], drift: false, reason: free ? 'First merge is free' : '', free: free };
@@ -3090,7 +3116,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
   // specials (Voltjay, Lunahare) 1.2. Loaner projections count x LOANER_WEIGHT (they hit for 1 less).
   // Tactics weigh 1 per Starlight. Accepts cardIds, CardInstances, { uid, cardId }, or save deck strings
   // ('loaner:<cardId>:<n>', 'tactic:<cardId>:<n>').
-  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2 };
+  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2, star: 2.6 };
   const LOANER_WEIGHT = 0.75, SPECIAL_WEIGHT = 1.2;
   function ratingOf(x) {
     let id = x, loaner = false;
@@ -4234,7 +4260,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       if (wild) return null;
       if (!ls.length) return null;
       let best = ls[0], bv = -1;
-      ls.forEach(l => { const u = op.lanes[l]; const v = u.power * 2 + u.maxGuard + (u.tier === 3 || u.tier === 'drift' ? 10 : 0); if (v > bv) { bv = v; best = l; } });
+      ls.forEach(l => { const u = op.lanes[l]; const v = u.power * 2 + u.maxGuard + (u.tier === 3 || u.tier === 'drift' || u.tier === 'star' ? 10 : 0); if (v > bv) { bv = v; best = l; } });
       return { kind: 'finisher', target: { side: other(side), lane: best } };
     }
     if (F.leaderDmg) return op.leader && F.leaderDmg >= 4 ? { kind: 'finisher' } : null;
@@ -5757,6 +5783,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       s += '<g transform="translate(78 64) scale(0.7)"><circle cx="12" cy="12" r="12.5" fill="#0B0F2E" stroke="' + OUT + '" stroke-width="2.2"/><path d="M' + fig.map(p => p.join(',')).join(' L') + '" fill="none" stroke="' + GOLD + '" stroke-width="1.3"/>' + fig.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.5" fill="#FFFFFF"/>').join('') + '</g>';
       return s;
     }
+    if (a.tier === 'star') {   // v0.4.0 Star form: the tier 3 body inside a gold star halo
+      let s = '<circle cx="50" cy="52" r="46" fill="#FFC93C" opacity="0.24"/><circle cx="50" cy="52" r="46" fill="none" stroke="#FFF0A8" stroke-width="1.8" stroke-dasharray="2 3"/>';
+      s += rig(3);
+      [[12, 14, 5], [88, 16, 4], [10, 86, 3.5], [90, 84, 4.5], [50, 4, 4]].forEach(p => { const x = p[0], y = p[1], r = p[2]; s += '<path d="M' + x + ',' + (y - r) + ' L' + (x + r * 0.3) + ',' + (y - r * 0.3) + ' L' + (x + r) + ',' + y + ' L' + (x + r * 0.3) + ',' + (y + r * 0.3) + ' L' + x + ',' + (y + r) + ' L' + (x - r * 0.3) + ',' + (y + r * 0.3) + ' L' + (x - r) + ',' + y + ' L' + (x - r * 0.3) + ',' + (y - r * 0.3) + ' Z" fill="#FFF0A8" stroke="#0B0F2E" stroke-width="0.8"/>'; });
+      return s;
+    }
     return rig(a.tier === 3 ? 3 : a.tier === 2 ? 2 : 1);
   }
   function creatureTpl(id) {
@@ -6036,7 +6068,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     const elKey = isTac ? 'tactic' : (def.element || a.element || 'none');
     const el = document.createElement('div');
     const loaner = opts.loaner != null ? opts.loaner : !!inst.loaner;
-    el.className = 'card size-' + size + ' el-' + elKey + (isTac ? ' kind-tactic' : ' kind-creature') + (a.tier === 'drift' ? ' tier-drift' : a.tier === 3 ? ' tier-3' : '') + (loaner ? ' loaner' : '');
+    el.className = 'card size-' + size + ' el-' + elKey + (isTac ? ' kind-tactic' : ' kind-creature') + (a.tier === 'drift' ? ' tier-drift' : a.tier === 'star' ? ' tier-star' : a.tier === 3 ? ' tier-3' : '') + (loaner ? ' loaner' : '');
     el.dataset.cardId = def.id || '';
     if (inst.uid) el.dataset.uid = inst.uid;
     if (opts.faceDown) {
@@ -6051,10 +6083,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     h += '<div class="c-gem c-cost"><span></span></div>';
     if (!isTac) h += '<div class="c-gem c-pow"><span></span></div><div class="c-gem c-grd"><span></span></div>';
     if (size !== 'hand') h += '<div class="c-elem">' + svgIcon(isTac ? 'starlight' : elKey) + '</div>';
+    if (size !== 'hand' && !isTac && def.tier) h += '<div class="c-tier t-' + def.tier + '">' + (def.tier === 'drift' ? 'Drift' : def.tier === 'star' ? '\u2605 Star' : 'Tier ' + def.tier) + '</div>';
     const sig = opts.sigils || ((inst.seasonTrue != null || inst.seasonSign) && def.lineage && SB.LINEAGES[def.lineage] ? { season: inst.seasonSign, star: inst.starSign, seasonTrue: inst.seasonTrue, starTrue: inst.starTrue } : null);
     if (size !== 'hand' && !isTac) h += sigilHTML(sig, size, def);
     if (size === 'detail') {
-      const tierTxt = a.tier === 'drift' ? 'Drift form' : def.tier ? 'Tier ' + def.tier : '';
+      const tierTxt = a.tier === 'drift' ? 'Drift form' : a.tier === 'star' ? 'Star form' : def.tier ? 'Tier ' + def.tier : '';
       const sub = isTac ? (def.strike ? 'Tactic · Strike' : 'Tactic') : [(SB.ELEMENTS[def.element] || {}).name, def.lineage && SB.LINEAGES[def.lineage] ? SB.LINEAGES[def.lineage].name : null, tierTxt].filter(Boolean).join(' · ');
       const tr = (def.traits || []).map(traitLabel).join(' · ');
       const sky = (SB.battle && opts.mars && def.textMars) ? def.textMars : def.text;
@@ -7883,7 +7916,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       s.firstMergeDone = true;
       M.save();
       if (SB.log) SB.log.record('merge', { from: [a.cardId, b.cardId], to: out.cardId, cost, drift: !!chk.drift, first: wasFirst, skyglassLeft: s.skyglass });
-      return { ok: true, instance: out, cost, drift: !!chk.drift, first: wasFirst };
+      return { ok: true, instance: out, cost, drift: !!chk.drift, star: !!chk.star, first: wasFirst };
     },
     // Deck swap: put inId (a collection uid, 'tactic:..' or 'loaner:..' entry) in place of deck entry outId. Deck stays 20.
     swapDeck(outId, inId) {
@@ -8778,10 +8811,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       ['Today\u2019s sky', ['The real Sun, Moon and planets are computed on your phone for today\u2019s date. The first box on the sky card says what they do: which creatures roam more, which element costs 1 less Starlight, and what the weather boosts.', 'Season signs follow the calendar; Star signs are the real constellations, 13 with Ophiuchus. The gap between them is the Drift. Sky events such as full moons, eclipses and meteor showers change fights on their day. Today\u2019s sky effects lists every effect with its number.']],
       ['Live weather', ['Tap Use my location or search your city on Home. Clear or hot: fire +1 power. Clouds or fog: earth +1. Rain or snow: water +1. Wind or storm: air +1. Calm: both sides start with 1 extra card.']],
       ['Expeditions', ['Daily expedition: once a day, builds your streak and has a Sky Bounty. Free expeditions open after the daily.', 'On the star map, tap one of the lit stars to travel. Wild fight and Storm front: catch creatures. Rival: a friend tests your deck. Star shrine: heal or take a reward. Boss: the end of the run.', 'Your health carries from fight to fight. Wild wins and shrines heal you. At the end you keep up to 3 of the creatures you caught.']],
-      ['Fights', ['Each side has three lanes. Tap a card, then a lane (or a target for a tactic), then tap Clash!. Both sides reveal and strike at the same time.', 'Cards: Starlight cost top left, Power bottom left, Guard bottom right. Press and hold a card to read it.', 'Starlight: 1 on turn 1, one more each turn, up to 6. It refills every turn.', 'In a lane, the two creatures hit each other. A creature facing an empty lane hits the enemy leader.', 'Elements: water beats fire, fire beats air, air beats earth, earth beats water, for +2 damage.', 'A turn clock runs from your second expedition: when the ring empties, it clashes for you. Every fight ends at dawn. In rival and boss fights, more health at dawn wins.']],
+      ['Fights', ['Each side has three lanes. Tap a card, then a lane (or a target for a tactic), then tap Clash!. Both sides reveal and strike at the same time.', 'Cards: Starlight cost in the star at top left, Power bottom left, Guard bottom right, and the tier on a small tag. Press and hold a card to read it.', 'Starlight: 1 on turn 1, one more each turn, up to 6. It refills every turn.', 'In a lane, the two creatures hit each other. A creature facing an empty lane hits the enemy leader.', 'Elements: water beats fire, fire beats air, air beats earth, earth beats water, for +2 damage.', 'A turn clock runs from your second expedition: when the ring empties, it clashes for you. Every fight ends at dawn. In rival and boss fights, more health at dawn wins.']],
       ['Catching', ['Wild creatures can be caught. Bring one\u2019s Guard to half or less (it glows gold), then tap Bind. Bind costs 1 Starlight and never misses a glowing creature.', 'A creature at 0 Guard shatters and is lost. Tap your own creature to Hold it: it takes hits but doesn\u2019t strike that turn.']],
       ['The Finisher circle', ['The round portrait at the bottom left is your leader\u2019s Finisher meter. Dealing and taking damage fills it to 10. When it glows, tap it and it fires first in the next Clash. Bosses start you part-charged after you rest at the gate.']],
-      ['Merging and the Observatory', ['In the Observatory, tap a card and then a lit partner to merge two copies into the next tier. Two tier 2s with matching sky halves make the rare Drift form. The Sky Album shows which halves you have.']]
+      ['Merging and the Observatory', ['In the Observatory, tap a card and then a lit partner to merge two copies into the next tier. Every creature card shows its tier on a small tag (Tier 1, Tier 2, Tier 3, Drift, Star); the number in the star corner is its Starlight cost. Two tier 2s with matching sky halves make the rare Drift form. Two identical tier 3s fuse into a Star form (power 9, guard 13, still cost 5, the lineage\u2019s strongest trait). Drift and Star forms are final. The Sky Album shows which halves you have.']]
     ];
     S.forEach(([title, paras]) => {
       const p = h('div', 'set-sec panel');
@@ -10634,7 +10667,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     };
     const showHint = () => {
       panel.innerHTML = '';
-      const t = cards.length ? (sel ? 'Now tap a lit partner, or tap the card again to put it down.' : 'Skyglass: ' + meta().skyglass + '. Merge costs: tier 1 to 2, 40 (your first is free) · tier 2 to 3, 150 · Drift, 250.') : 'Your caught creatures land here. Run an expedition and Bind some!';
+      let t = cards.length ? 'Skyglass: ' + meta().skyglass + '. Merge costs: tier 1 to 2, 40 (your first is free) · tier 2 to 3, 150 · Drift, 250 · two tier 3s into a Star form, 400.' : 'Your caught creatures land here. Run an expedition and Bind some!';
+      if (sel) {
+        const sd = def((SB.meta.find(sel) || {}).cardId), any = cards.some(c => c.uid !== sel && (SB.meta.mergeCheck(sel, c.uid) || {}).ok);
+        if (any) t = 'Now tap a lit partner, or tap the card again to put it down.';
+        else if (sd.tier === 'drift' || sd.tier === 'star') t = sd.name + ' is a final form: it can\u2019t merge any further. Tap it again to put it down.';
+        else if ((SB.meta.find(sel) || {}).loaner) t = 'Loaner cards can\u2019t merge. Catch your own copy first.';
+        else t = 'Nothing lights up: you need a second ' + sd.name + ' to merge with (' + (sd.tier === 3 ? 'two tier 3s make a Star form' : 'two copies make the next tier') + '). Tap it again to put it down.';
+      }
       panel.appendChild(fit(t, { max: 14, min: 12, lines: 3 }));
       refit(panel);
     };
@@ -10661,7 +10701,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       const ad = def(a.cardId);
       let t = rd.name + ': power ' + rd.power + ', guard ' + rd.guard + ', cost ' + rd.cost + '.';
       if (chk.drift) { const t3 = ad.next ? def(ad.next) : null; t = 'Drift form! ' + rd.name + ' (power ' + rd.power + ', guard ' + rd.guard + ') instead of ' + (t3 ? t3.name : 'tier 3') + '.'; }
-      panel.appendChild(fit(t, { max: 14, min: 12, lines: 2, cls: chk.drift ? 'magenta' : '' }));
+      if (chk.star) t = 'Star form! Two ' + ad.name + 's fuse into ' + rd.name + ': power ' + rd.power + ', guard ' + rd.guard + ', still cost ' + rd.cost + ', with its lineage\u2019s strongest trait. A final form.';
+      panel.appendChild(fit(t, { max: 14, min: 12, lines: 3, cls: chk.drift ? 'magenta' : chk.star ? 'gold' : '' }));
       const cost = chk.cost | 0, can = meta().skyglass >= cost;
       const r2 = h('div', 'row2');
       r2.appendChild(btn(cost === 0 ? 'Merge · free' : can ? 'Merge · ' + cost + ' Skyglass' : 'Need ' + cost + ' Skyglass', { cls: 'primary', id: 'merge-go', max: 15, disabled: !can, short: cost === 0 ? 'Merge' : 'Merge ' + cost, onClick: () => doMerge(ua, ub, res) }));
@@ -10675,10 +10716,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       if (!r.ok) { sfx('error'); panel.appendChild(fit(r.reason || 'No merge', { max: 13, min: 12, lines: 1, cls: 'danger' })); refit(panel); return; }
       sfx('merge'); burst(resEl, 'merge');
       tryf('flash', () => SB.fx.flash(r.drift ? SB.COLORS.magenta : SB.COLORS.gold));
+      if (r.star) {   // Star form: its own flash moment, a gold starburst over the board with the leader cheering
+        sfx('win');
+        const ov = h('div', 'star-flash'); ov.innerHTML = '<div class="sf-rays"></div><div class="sf-face">' + portrait(meta().leader, 'win', 'bust') + '</div>';
+        const tl = h('div', 'sf-title'); tl.appendChild(fit('\u2605 Star form! \u2605', { max: 30, min: 18, lines: 1, cls: 'dela' })); ov.appendChild(tl);
+        const nm2 = h('div', 'sf-name'); nm2.appendChild(fit(def(r.instance.cardId).name, { max: 20, min: 14, lines: 1, cls: 'gold' })); ov.appendChild(nm2);
+        UI.stage.appendChild(ov); refit(ov);
+        tryf('flash2', () => setTimeout(() => SB.fx.flash(SB.COLORS.goldHi || SB.COLORS.gold), SB.ms(250)));
+        tryf('burst2', () => burst(tl, 'win'));
+      }
       const nm = def(r.instance.cardId).name;
       const msg = r.first ? 'On air: your first merge! ' + nm + ' is born, and it was free. It takes its parent\u2019s place in your deck.'
-        : (r.drift ? 'A Drift form! ' : '') + nm + ' is born! It takes its parent\u2019s place in your deck.';
-      setTimeout(() => UI.go('observatory', { msg, celebrate: !!r.first }), SB.ms(700));
+        : (r.star ? 'A Star form! ' : r.drift ? 'A Drift form! ' : '') + nm + ' is born! It takes its parent\u2019s place in your deck.';
+      setTimeout(() => UI.go('observatory', { msg, celebrate: !!r.first }), SB.ms(r.star ? 2200 : 700));
     };
     renderGrid(); showHint();
     // Mizore cheers the first merge from her booth
@@ -10699,7 +10749,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     });
     if (lines.length) { drift.appendChild(fit('Drift hints (catch on these dates)', { max: 13, min: 12, lines: 1, cls: 'gold' })); lines.forEach(l => drift.appendChild(fit(l, { max: 13, min: 12, lines: 2 }))); }
   };
-  function tierN(t) { return t === 'drift' ? 4 : (t | 0); }
+  function tierN(t) { return t === 'star' ? 5 : t === 'drift' ? 4 : (t | 0); }
 
   // =====================================================================
   // DECK: 20 slots and the collection

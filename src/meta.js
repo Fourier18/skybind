@@ -197,7 +197,7 @@
       s.firstMergeDone = true;
       M.save();
       if (SB.log) SB.log.record('merge', { from: [a.cardId, b.cardId], to: out.cardId, cost, drift: !!chk.drift, first: wasFirst, skyglassLeft: s.skyglass });
-      return { ok: true, instance: out, cost, drift: !!chk.drift, first: wasFirst };
+      return { ok: true, instance: out, cost, drift: !!chk.drift, star: !!chk.star, first: wasFirst };
     },
     // Deck swap: put inId (a collection uid, 'tactic:..' or 'loaner:..' entry) in place of deck entry outId. Deck stays 20.
     swapDeck(outId, inId) {

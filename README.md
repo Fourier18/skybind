@@ -2,7 +2,7 @@
 
 Skybind (working title) is a fast anime creature card battler that runs on the real sky.
 
-Current version: **v0.3.6** (shown in Settings). v0.1.0 was the first build.
+Current version: **v0.4.0** (shown in Settings). v0.1.0 was the first build.
 
 **Play it in your phone's browser:** https://fourier18.github.io/skybind/
 
@@ -24,7 +24,7 @@ You catch every card yourself on short expeditions, evolve creatures by merging 
    - **Catching:** weaken a wild creature to half its guard or less, then tap **Bind**. Bind never misses on a glowing creature, but a creature at 0 shatters, so tap your own creature to **Hold** it when one more hit would be too much.
    - **Finisher:** your heroine's meter fills as you deal and take damage. Tap her portrait when it glows.
    - **Sky in a fight:** cards show a small chip when the sky changes their power or cost; hold a card to read why. Tap **Sky ›** on the line between the lanes for the full list. After a fight, a line tells you how much the sky helped.
-9. **Merge:** in the Observatory, hosted by Mizore from her radio booth, tap a card and then a lit partner to merge two copies into the next tier. Merge two tier 2s whose halves include one caught while the Moon was in the lineage's sign and one caught while the Moon stood among its stars, and you get the rare **Drift form**.
+9. **Merge:** in the Observatory, hosted by Mizore from her radio booth, tap a card and then a lit partner to merge two copies into the next tier. Every creature card shows its tier on a small tag; the number in the star corner is the Starlight cost. Merge two tier 2s whose halves include one caught while the Moon was in the lineage's sign and one caught while the Moon stood among its stars, and you get the rare **Drift form**. Merge two identical tier 3s (400 Skyglass) and they fuse into a **Star form**: power 9, guard 13, still cost 5, with the lineage's strongest trait and its own flash moment. Drift and Star forms are final; tapping one says so.
 10. **Sky Album and odds:** the Sky Album shows which halves and sky marks you have and when the next windows open. **Today's odds** shows exactly what can roam and how often.
 11. **Friend battles:** on the Deck screen, copy your deck code and send it to a friend, who pastes it to fight your deck.
 

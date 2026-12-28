@@ -24,8 +24,12 @@
     1: { cost: 1, power: 3, guard: 3 },
     2: { cost: 3, power: 4, guard: 6 },
     3: { cost: 5, power: 7, guard: 10 },
-    drift: { cost: 5, power: 8, guard: 10 }
+    drift: { cost: 5, power: 8, guard: 10 },
+    // v0.4.0 Star form: two identical tier 3s. Cost stays 5 so it can still land on turn 5 of a five-turn wild fight
+    // (Starlight caps at 6); it is a bigger step than tier 2 -> 3 and above Drift, and weighs 2.6 in Deck Power.
+    star: { cost: 5, power: 9, guard: 13 }
   };
+  const STAR = { aries: ['starram', 'Ramnova Star'], taurus: ['starbull', 'Bulltitan Star'], gemini: ['startwin', 'Twintempest Star'], cancer: ['starshell', 'Carapax Star'] };
 
   const LINE = [
     // lineage, element, lineage trait, drift trait, [id, name] for tier 1, 2, 3, drift
@@ -66,8 +70,8 @@
     const lineage = L[0], element = L[1], trait = L[2], dtrait = L[3];
     const mk = function (pair, tier, next, drift) {
       const n = TIER[tier];
-      const pierce = tier === 3 || tier === 'drift';
-      const tr = tier === 'drift' ? dtrait : trait;
+      const pierce = tier === 3 || tier === 'drift' || tier === 'star';
+      const tr = tier === 'drift' || tier === 'star' ? dtrait : trait;
       ALL[pair[0]] = base({
         id: pair[0], name: pair[1], lineage: lineage, tier: tier, element: element,
         cost: n.cost, power: n.power, guard: n.guard,
@@ -78,7 +82,8 @@
     };
     mk(L[4], 1, L[5][0], null);
     mk(L[5], 2, L[6][0], L[7][0]);
-    mk(L[6], 3, null, null);
+    mk(L[6], 3, STAR[lineage][0], null);
+    mk(STAR[lineage], 'star', null, null);
     mk(L[7], 'drift', null, null);
   });
 
@@ -187,7 +192,7 @@
     };
   }
 
-  const MERGE_COST = { 1: 40, 2: 150, drift: 250 };
+  const MERGE_COST = { 1: 40, 2: 150, drift: 250, star: 400 };
   // -> { ok, resultId, cost, drift, reason, free?, altId?/altCost? (tier 3 shown beside a Drift result),
   //      driftId?/driftMissing? (tier 2 merges that could have been Drift: 'the Season half' | 'the Star half' | 'both halves') }
   function mergeCheck(a, b, state) {
@@ -198,7 +203,8 @@
     if (a.loaner || b.loaner) return no('Projections can\u2019t merge');
     const def = ALL[a.cardId];
     if (!def || def.kind !== 'creature') return no('Only creatures merge');
-    if (!def.next) return no(def.tier === 'drift' ? 'Drift forms are final' : def.tier === 3 ? 'Tier 3 is final' : 'This card doesn\u2019t merge');
+    if (!def.next) return no(def.tier === 'drift' ? 'Drift forms are final' : def.tier === 'star' ? 'Star forms are final' : 'This card doesn\u2019t merge');
+    if (def.tier === 3) return { ok: true, resultId: def.next, cost: MERGE_COST.star, drift: false, star: true, reason: '' };
     if (def.tier === 1) {
       const free = !(state && state.firstMergeDone);
       return { ok: true, resultId: def.next, cost: free ? 0 : MERGE_COST[1], drift: false, reason: free ? 'First merge is free' : '', free: free };
@@ -249,7 +255,7 @@
   // specials (Voltjay, Lunahare) 1.2. Loaner projections count x LOANER_WEIGHT (they hit for 1 less).
   // Tactics weigh 1 per Starlight. Accepts cardIds, CardInstances, { uid, cardId }, or save deck strings
   // ('loaner:<cardId>:<n>', 'tactic:<cardId>:<n>').
-  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2 };
+  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2, star: 2.6 };
   const LOANER_WEIGHT = 0.75, SPECIAL_WEIGHT = 1.2;
   function ratingOf(x) {
     let id = x, loaner = false;

@@ -578,6 +578,12 @@
       s += '<g transform="translate(78 64) scale(0.7)"><circle cx="12" cy="12" r="12.5" fill="#0B0F2E" stroke="' + OUT + '" stroke-width="2.2"/><path d="M' + fig.map(p => p.join(',')).join(' L') + '" fill="none" stroke="' + GOLD + '" stroke-width="1.3"/>' + fig.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.5" fill="#FFFFFF"/>').join('') + '</g>';
       return s;
     }
+    if (a.tier === 'star') {   // v0.4.0 Star form: the tier 3 body inside a gold star halo
+      let s = '<circle cx="50" cy="52" r="46" fill="#FFC93C" opacity="0.24"/><circle cx="50" cy="52" r="46" fill="none" stroke="#FFF0A8" stroke-width="1.8" stroke-dasharray="2 3"/>';
+      s += rig(3);
+      [[12, 14, 5], [88, 16, 4], [10, 86, 3.5], [90, 84, 4.5], [50, 4, 4]].forEach(p => { const x = p[0], y = p[1], r = p[2]; s += '<path d="M' + x + ',' + (y - r) + ' L' + (x + r * 0.3) + ',' + (y - r * 0.3) + ' L' + (x + r) + ',' + y + ' L' + (x + r * 0.3) + ',' + (y + r * 0.3) + ' L' + x + ',' + (y + r) + ' L' + (x - r * 0.3) + ',' + (y + r * 0.3) + ' L' + (x - r) + ',' + y + ' L' + (x - r * 0.3) + ',' + (y - r * 0.3) + ' Z" fill="#FFF0A8" stroke="#0B0F2E" stroke-width="0.8"/>'; });
+      return s;
+    }
     return rig(a.tier === 3 ? 3 : a.tier === 2 ? 2 : 1);
   }
   function creatureTpl(id) {
@@ -857,7 +863,7 @@
     const elKey = isTac ? 'tactic' : (def.element || a.element || 'none');
     const el = document.createElement('div');
     const loaner = opts.loaner != null ? opts.loaner : !!inst.loaner;
-    el.className = 'card size-' + size + ' el-' + elKey + (isTac ? ' kind-tactic' : ' kind-creature') + (a.tier === 'drift' ? ' tier-drift' : a.tier === 3 ? ' tier-3' : '') + (loaner ? ' loaner' : '');
+    el.className = 'card size-' + size + ' el-' + elKey + (isTac ? ' kind-tactic' : ' kind-creature') + (a.tier === 'drift' ? ' tier-drift' : a.tier === 'star' ? ' tier-star' : a.tier === 3 ? ' tier-3' : '') + (loaner ? ' loaner' : '');
     el.dataset.cardId = def.id || '';
     if (inst.uid) el.dataset.uid = inst.uid;
     if (opts.faceDown) {
@@ -872,10 +878,11 @@
     h += '<div class="c-gem c-cost"><span></span></div>';
     if (!isTac) h += '<div class="c-gem c-pow"><span></span></div><div class="c-gem c-grd"><span></span></div>';
     if (size !== 'hand') h += '<div class="c-elem">' + svgIcon(isTac ? 'starlight' : elKey) + '</div>';
+    if (size !== 'hand' && !isTac && def.tier) h += '<div class="c-tier t-' + def.tier + '">' + (def.tier === 'drift' ? 'Drift' : def.tier === 'star' ? '\u2605 Star' : 'Tier ' + def.tier) + '</div>';
     const sig = opts.sigils || ((inst.seasonTrue != null || inst.seasonSign) && def.lineage && SB.LINEAGES[def.lineage] ? { season: inst.seasonSign, star: inst.starSign, seasonTrue: inst.seasonTrue, starTrue: inst.starTrue } : null);
     if (size !== 'hand' && !isTac) h += sigilHTML(sig, size, def);
     if (size === 'detail') {
-      const tierTxt = a.tier === 'drift' ? 'Drift form' : def.tier ? 'Tier ' + def.tier : '';
+      const tierTxt = a.tier === 'drift' ? 'Drift form' : a.tier === 'star' ? 'Star form' : def.tier ? 'Tier ' + def.tier : '';
       const sub = isTac ? (def.strike ? 'Tactic · Strike' : 'Tactic') : [(SB.ELEMENTS[def.element] || {}).name, def.lineage && SB.LINEAGES[def.lineage] ? SB.LINEAGES[def.lineage].name : null, tierTxt].filter(Boolean).join(' · ');
       const tr = (def.traits || []).map(traitLabel).join(' · ');
       const sky = (SB.battle && opts.mars && def.textMars) ? def.textMars : def.text;

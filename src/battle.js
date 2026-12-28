@@ -16,8 +16,10 @@
   const FINISHERS = {
     vivi: { move: 'Grand Reading', target: 'none', allDmg: 3, leaderDmg: 4, text: '3 damage to every enemy creature and 4 to the enemy leader.' },
     mizore: { move: 'Midnight Broadcast', target: 'none', heal: 5, draw: 2, text: 'Heal your leader 5 and draw 2 cards.' },
-    nyx: { move: 'Umbra Cut', target: 'enemyCreature', dmg: 6, text: '6 damage to one enemy creature.' },
-    tomoe: { move: 'Last Light', target: 'none', leaderDmg: 4, text: '4 damage to the enemy leader.' }
+    // v0.4.1 (tools/z-suite.js): Nyx and Tomoe were far weaker leaders than Vivi (25% and 56% against the same boss
+    // where Vivi won 68%); these bring them to 68% and 64%.
+    nyx: { move: 'Umbra Cut', target: 'enemyCreature', dmg: 6, pierce: true, leaderDmg: 2, text: '6 damage to one enemy creature (extra damage hits the leader), then 2 to the enemy leader.' },
+    tomoe: { move: 'Last Light', target: 'none', allDmg: 1, leaderDmg: 5, text: '1 damage to every enemy creature and 5 to the enemy leader.' }
   };
 
   function def(id) { return SB.cards.get(id); }
@@ -487,8 +489,10 @@
   function hurtUnit(s, side, lane, amount, srcSide, fromFinisher) {
     const u = s[side].lanes[lane];
     if (!u) return 0;
-    const dmg = Math.max(0, amount - reduction(u));
+    let dmg = Math.max(0, amount - reduction(u));
     const before = u.guard;
+    // v0.4.1: a wild creature at full Guard survives its first hit with 1 Guard, so strong decks can still catch
+    if (side === 'e' && !s.e.leader && before === u.maxGuard && before > 1 && dmg >= before) dmg = before - 1;
     u.guard -= dmg;
     if (u.guard < u.minG) u.minG = u.guard;
     if (srcSide && !fromFinisher) meter(s, srcSide, Math.min(dmg, Math.max(0, before)));

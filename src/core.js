@@ -2,7 +2,7 @@
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.4.0';
+  SB.VERSION = '0.4.1';
 
   // ---- Event bus ----
   const handlers = {};
@@ -130,16 +130,22 @@
   // with a rematch of the last boss beaten. Beating a stage the first time pays Skyglass and a trophy creature and
   // can unlock a leader (SB.HEROINES[id].unlockStage). After stage 4 the Encore stages keep climbing by 10.
   SB.LADDER = [
-    { stage: 1, place: 'Rooftop Stage', boss: 'nyx', alt: 'mizore', needPower: 0, bossPower: 22, skyglass: 150, trophyTier: 2 },
-    { stage: 2, place: 'Harbor Lights', boss: 'mizore', alt: 'vivi', needPower: 26, bossPower: 29, skyglass: 250, trophyTier: 2 },
-    { stage: 3, place: 'Neon Shrine', boss: 'vivi', alt: 'nyx', needPower: 34, bossPower: 38, skyglass: 350, trophyTier: 3 },
-    { stage: 4, place: 'Champion\u2019s Dome', boss: 'tomoe', alt: 'nyx', needPower: 44, bossPower: 48, skyglass: 500, trophyTier: 3 }
+    { stage: 1, place: 'Rooftop Stage', boss: 'nyx', alt: 'mizore', needPower: 0, bossPower: 22, bossHp: 18.5, skyglass: 150, trophyTier: 2 },
+    { stage: 2, place: 'Harbor Lights', boss: 'mizore', alt: 'vivi', needPower: 26, bossPower: 29, bossHp: 20, skyglass: 250, trophyTier: 2 },
+    { stage: 3, place: 'Neon Shrine', boss: 'vivi', alt: 'nyx', needPower: 34, bossPower: 38, bossHp: 23, skyglass: 350, trophyTier: 3 },
+    { stage: 4, place: 'Champion\u2019s Dome', boss: 'tomoe', alt: 'nyx', needPower: 44, bossPower: 48, bossHp: 28, skyglass: 500, trophyTier: 3 }
   ];
+  // v0.4.1 (tools/z-suite.js): a boss's difficulty comes mostly from her Finisher, not her deck, so each friend's
+  // health is scaled to even them out: Mizore's heal-and-draw drags fights to dawn, Nyx's single hit is the weakest.
+  // Boss health = stage bossHp x this factor; rivals get SB.RIVAL_HP x this factor.
+  SB.FOE_HP = { vivi: 0.92, tomoe: 0.87, nyx: 0.9, mizore: 0.75 };
+  SB.RIVAL_HP = 17;   // rivals sit below bosses: base health 17 x the friend's factor
+  SB.foeHp = function (leader, base) { return Math.max(10, Math.round((base || 20) * (SB.FOE_HP[leader] || 1))); };
   SB.ladderStage = function (n) {
     n = Math.max(1, n | 0);
     if (n <= SB.LADDER.length) return Object.assign({}, SB.LADDER[n - 1]);
     const k = n - SB.LADDER.length;   // Encore k
-    return { stage: n, place: 'Encore ' + k, boss: 'tomoe', alt: 'nyx', needPower: 44 + 10 * k, bossPower: 48 + 10 * k, skyglass: 300, trophyTier: 3, encore: k };
+    return { stage: n, place: 'Encore ' + k, boss: 'tomoe', alt: 'nyx', needPower: 44 + 10 * k, bossPower: 48 + 10 * k, bossHp: 28 + 3 * k, skyglass: 300, trophyTier: 3, encore: k };
   };
 
   // Shared animation timing in ms at 1x (halved at 2x). Contract section 6.

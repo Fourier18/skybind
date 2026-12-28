@@ -1204,7 +1204,7 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.4.0';
+  SB.VERSION = '0.4.1';
 
   // ---- Event bus ----
   const handlers = {};
@@ -1332,16 +1332,22 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
   // with a rematch of the last boss beaten. Beating a stage the first time pays Skyglass and a trophy creature and
   // can unlock a leader (SB.HEROINES[id].unlockStage). After stage 4 the Encore stages keep climbing by 10.
   SB.LADDER = [
-    { stage: 1, place: 'Rooftop Stage', boss: 'nyx', alt: 'mizore', needPower: 0, bossPower: 22, skyglass: 150, trophyTier: 2 },
-    { stage: 2, place: 'Harbor Lights', boss: 'mizore', alt: 'vivi', needPower: 26, bossPower: 29, skyglass: 250, trophyTier: 2 },
-    { stage: 3, place: 'Neon Shrine', boss: 'vivi', alt: 'nyx', needPower: 34, bossPower: 38, skyglass: 350, trophyTier: 3 },
-    { stage: 4, place: 'Champion\u2019s Dome', boss: 'tomoe', alt: 'nyx', needPower: 44, bossPower: 48, skyglass: 500, trophyTier: 3 }
+    { stage: 1, place: 'Rooftop Stage', boss: 'nyx', alt: 'mizore', needPower: 0, bossPower: 22, bossHp: 18.5, skyglass: 150, trophyTier: 2 },
+    { stage: 2, place: 'Harbor Lights', boss: 'mizore', alt: 'vivi', needPower: 26, bossPower: 29, bossHp: 20, skyglass: 250, trophyTier: 2 },
+    { stage: 3, place: 'Neon Shrine', boss: 'vivi', alt: 'nyx', needPower: 34, bossPower: 38, bossHp: 23, skyglass: 350, trophyTier: 3 },
+    { stage: 4, place: 'Champion\u2019s Dome', boss: 'tomoe', alt: 'nyx', needPower: 44, bossPower: 48, bossHp: 28, skyglass: 500, trophyTier: 3 }
   ];
+  // v0.4.1 (tools/z-suite.js): a boss's difficulty comes mostly from her Finisher, not her deck, so each friend's
+  // health is scaled to even them out: Mizore's heal-and-draw drags fights to dawn, Nyx's single hit is the weakest.
+  // Boss health = stage bossHp x this factor; rivals get SB.RIVAL_HP x this factor.
+  SB.FOE_HP = { vivi: 0.92, tomoe: 0.87, nyx: 0.9, mizore: 0.75 };
+  SB.RIVAL_HP = 17;   // rivals sit below bosses: base health 17 x the friend's factor
+  SB.foeHp = function (leader, base) { return Math.max(10, Math.round((base || 20) * (SB.FOE_HP[leader] || 1))); };
   SB.ladderStage = function (n) {
     n = Math.max(1, n | 0);
     if (n <= SB.LADDER.length) return Object.assign({}, SB.LADDER[n - 1]);
     const k = n - SB.LADDER.length;   // Encore k
-    return { stage: n, place: 'Encore ' + k, boss: 'tomoe', alt: 'nyx', needPower: 44 + 10 * k, bossPower: 48 + 10 * k, skyglass: 300, trophyTier: 3, encore: k };
+    return { stage: n, place: 'Encore ' + k, boss: 'tomoe', alt: 'nyx', needPower: 44 + 10 * k, bossPower: 48 + 10 * k, bossHp: 28 + 3 * k, skyglass: 300, trophyTier: 3, encore: k };
   };
 
   // Shared animation timing in ms at 1x (halved at 2x). Contract section 6.
@@ -2887,7 +2893,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     3: { cost: 5, power: 7, guard: 10 },
     drift: { cost: 5, power: 8, guard: 10 },
     // v0.4.0 Star form: two identical tier 3s. Cost stays 5 so it can still land on turn 5 of a five-turn wild fight
-    // (Starlight caps at 6); it is a bigger step than tier 2 -> 3 and above Drift, and weighs 2.6 in Deck Power.
+    // (Starlight caps at 6); it is a bigger step than tier 2 -> 3 and above Drift, and weighs 4.2 in Deck Power.
     star: { cost: 5, power: 9, guard: 13 }
   };
   const STAR = { aries: ['starram', 'Ramnova Star'], taurus: ['starbull', 'Bulltitan Star'], gemini: ['startwin', 'Twintempest Star'], cancer: ['starshell', 'Carapax Star'] };
@@ -3116,7 +3122,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
   // specials (Voltjay, Lunahare) 1.2. Loaner projections count x LOANER_WEIGHT (they hit for 1 less).
   // Tactics weigh 1 per Starlight. Accepts cardIds, CardInstances, { uid, cardId }, or save deck strings
   // ('loaner:<cardId>:<n>', 'tactic:<cardId>:<n>').
-  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2, star: 2.6 };
+  // star 4.2 (v0.4.1): a Star form counts a little more than the two tier 3s it was made from, so a merge never
+  // lowers Deck Power (every other merge already raises it)
+  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2, star: 4.2 };
   const LOANER_WEIGHT = 0.75, SPECIAL_WEIGHT = 1.2;
   function ratingOf(x) {
     let id = x, loaner = false;
@@ -3214,8 +3222,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
   const FINISHERS = {
     vivi: { move: 'Grand Reading', target: 'none', allDmg: 3, leaderDmg: 4, text: '3 damage to every enemy creature and 4 to the enemy leader.' },
     mizore: { move: 'Midnight Broadcast', target: 'none', heal: 5, draw: 2, text: 'Heal your leader 5 and draw 2 cards.' },
-    nyx: { move: 'Umbra Cut', target: 'enemyCreature', dmg: 6, text: '6 damage to one enemy creature.' },
-    tomoe: { move: 'Last Light', target: 'none', leaderDmg: 4, text: '4 damage to the enemy leader.' }
+    // v0.4.1 (tools/z-suite.js): Nyx and Tomoe were far weaker leaders than Vivi (25% and 56% against the same boss
+    // where Vivi won 68%); these bring them to 68% and 64%.
+    nyx: { move: 'Umbra Cut', target: 'enemyCreature', dmg: 6, pierce: true, leaderDmg: 2, text: '6 damage to one enemy creature (extra damage hits the leader), then 2 to the enemy leader.' },
+    tomoe: { move: 'Last Light', target: 'none', allDmg: 1, leaderDmg: 5, text: '1 damage to every enemy creature and 5 to the enemy leader.' }
   };
 
   function def(id) { return SB.cards.get(id); }
@@ -3685,8 +3695,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
   function hurtUnit(s, side, lane, amount, srcSide, fromFinisher) {
     const u = s[side].lanes[lane];
     if (!u) return 0;
-    const dmg = Math.max(0, amount - reduction(u));
+    let dmg = Math.max(0, amount - reduction(u));
     const before = u.guard;
+    // v0.4.1: a wild creature at full Guard survives its first hit with 1 Guard, so strong decks can still catch
+    if (side === 'e' && !s.e.leader && before === u.maxGuard && before > 1 && dmg >= before) dmg = before - 1;
     u.guard -= dmg;
     if (u.guard < u.minG) u.minG = u.guard;
     if (srcSide && !fromFinisher) meter(s, srcSide, Math.min(dmg, Math.max(0, before)));
@@ -4954,18 +4966,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
       const pr = player.deck && player.deck.length ? rating(player.deck) : (exp.deckRating || 20);
       const boss = node.type === 'boss';
       let target = pr * (boss ? DECK_MULT.boss : DECK_MULT.rival);
-      let foeLeader = boss ? 'tomoe' : 'nyx';
+      let foeLeader = boss ? 'tomoe' : 'nyx', foeHp = 20;
       const B = exp.boss;   // v0.3.0 Sky Circuit: a fixed-strength boss for this run's stage; the rival stays below it
       if (B && B.leader) {
-        if (boss) { target = B.power; foeLeader = B.leader; }
+        if (boss) { target = B.power; foeLeader = B.leader; foeHp = B.hp || SB.foeHp(foeLeader, (SB.ladderStage(B.stage) || {}).bossHp); }
         else {
           target = Math.min(target, B.power * 0.9);
           foeLeader = ['nyx', 'mizore', 'vivi', 'tomoe'].find(id => id !== B.leader && id !== me.leader) || 'nyx';
+          foeHp = SB.foeHp(foeLeader, SB.RIVAL_HP || 17);
         }
       }
       return Object.assign(common, {
         mode: boss ? 'boss' : 'rival', turnLimit: 8,
-        foe: { leader: foeLeader, hp: 20, deck: rivalDeck(target, U.hash(exp.seed + ':' + node.id + ':deck'), { level: boss ? 'boss' : 'rival' }), level: boss ? 'boss' : 'rival', rating: target },
+        foe: { leader: foeLeader, hp: foeHp, deck: rivalDeck(target, U.hash(exp.seed + ':' + node.id + ':deck'), { level: boss ? 'boss' : 'rival' }), level: boss ? 'boss' : 'rival', rating: target },
         binds: 0
       });
     }
@@ -4980,7 +4993,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     const ready = power >= next.needPower;
     const st = ready || cleared === 0 ? next : SB.ladderStage(cleared);
     const leader = st.boss === playerLeader ? st.alt : st.boss;
-    return { stage: st.stage, place: st.place, leader: leader, power: st.bossPower, need: st.needPower,
+    const rematch = !(ready || cleared === 0);
+    return { stage: st.stage, place: st.place, leader: leader, power: st.bossPower, hp: Math.round(SB.foeHp(leader, st.bossHp) * (rematch ? 0.8 : 1)), need: st.needPower,
       rematch: !(ready || cleared === 0), next: { stage: next.stage, place: next.place, leader: next.boss === playerLeader ? next.alt : next.boss, need: next.needPower, ready: ready } };
   }
 
@@ -8806,13 +8820,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     const FN = SB.battle.FINISHERS || {};
     const S = [
       ['The goal', ['You lead a touring idol troupe of four friends: Vivi, Mizore, Nyx and Tomoe. You catch sky creatures, build a deck of 20 cards, and climb the Sky Circuit, the troupe\u2019s friendly tournament.', 'The girls are friends. In the Sky Circuit they also play rivals and bosses, so you fight decks led by your own friends.']],
-      ['The Sky Circuit and Deck Power', ['Each expedition ends with a boss fight. Win your first fight against a stage\u2019s boss to clear the stage: you get Skyglass and a trophy creature, and some stages unlock a new leader.', T + '. After that, Encore stages keep climbing.', 'Deck Power is the strength of your deck (shown on Home and on the Deck screen). The next stage opens only when your Deck Power reaches its number, so a boss never outclasses you. Until then, expeditions end with a rematch of the last boss you beat.', 'To raise Deck Power: catch creatures (each one replaces a weaker loaner card), merge two copies into a tier 2, two tier 2s into a tier 3, and put your best cards in your deck.']],
+      ['The Sky Circuit and Deck Power', ['Each expedition ends with a boss fight. Win your first fight against a stage\u2019s boss to clear the stage: you get Skyglass and a trophy creature, and some stages unlock a new leader.', T + '. After that, Encore stages keep climbing.', 'Deck Power is the strength of your deck (shown on Home and on the Deck screen). The next stage opens only when your Deck Power reaches its number, so a boss never outclasses you. Until then, expeditions end with a rematch of the last boss you beat.', 'To raise Deck Power: catch creatures (each one replaces a weaker loaner card), merge two copies into a tier 2, two tier 2s into a tier 3, and put your best cards in your deck. Keep a mix of cheap and expensive cards: Deck Power counts cost 5 creatures the most, but a deck full of them plays nothing for the first four turns.', 'Each friend fights differently, so bosses have different health: Mizore heals, so she starts with less; a rematch starts with less health than the first fight.']],
       ['Leaders', ['Vivi leads from the start. Mizore unlocks when you clear Stage 1 or finish 3 expeditions, Nyx when you clear Stage 2, and Tomoe when you clear Stage 4. Tap a friend in the troupe on Home, or use the Deck screen, to switch.', Object.keys(FN).map(id => firstName(id) + ': ' + FN[id].move + ', ' + FN[id].text).join(' ')]],
-      ['Today\u2019s sky', ['The real Sun, Moon and planets are computed on your phone for today\u2019s date. The first box on the sky card says what they do: which creatures roam more, which element costs 1 less Starlight, and what the weather boosts.', 'Season signs follow the calendar; Star signs are the real constellations, 13 with Ophiuchus. The gap between them is the Drift. Sky events such as full moons, eclipses and meteor showers change fights on their day. Today\u2019s sky effects lists every effect with its number.']],
+      ['Today\u2019s sky', ['The real Sun, Moon and planets are computed on your phone for today\u2019s date. The first box on the sky card says what they do: which creatures roam more, which element costs 1 less Starlight, and what the weather boosts.', 'Season signs follow the calendar; Star signs are the real constellations, 13 with Ophiuchus. The gap between them is the Drift. For more on this, look up tropical vs. sidereal zodiac.', 'Sky events such as full moons, eclipses and meteor showers change fights on their day. Today\u2019s sky effects lists every effect with its number.']],
       ['Live weather', ['Tap Use my location or search your city on Home. Clear or hot: fire +1 power. Clouds or fog: earth +1. Rain or snow: water +1. Wind or storm: air +1. Calm: both sides start with 1 extra card.']],
       ['Expeditions', ['Daily expedition: once a day, builds your streak and has a Sky Bounty. Free expeditions open after the daily.', 'On the star map, tap one of the lit stars to travel. Wild fight and Storm front: catch creatures. Rival: a friend tests your deck. Star shrine: heal or take a reward. Boss: the end of the run.', 'Your health carries from fight to fight. Wild wins and shrines heal you. At the end you keep up to 3 of the creatures you caught.']],
       ['Fights', ['Each side has three lanes. Tap a card, then a lane (or a target for a tactic), then tap Clash!. Both sides reveal and strike at the same time.', 'Cards: Starlight cost in the star at top left, Power bottom left, Guard bottom right, and the tier on a small tag. Press and hold a card to read it.', 'Starlight: 1 on turn 1, one more each turn, up to 6. It refills every turn.', 'In a lane, the two creatures hit each other. A creature facing an empty lane hits the enemy leader.', 'Elements: water beats fire, fire beats air, air beats earth, earth beats water, for +2 damage.', 'A turn clock runs from your second expedition: when the ring empties, it clashes for you. Every fight ends at dawn. In rival and boss fights, more health at dawn wins.']],
-      ['Catching', ['Wild creatures can be caught. Bring one\u2019s Guard to half or less (it glows gold), then tap Bind. Bind costs 1 Starlight and never misses a glowing creature.', 'A creature at 0 Guard shatters and is lost. Tap your own creature to Hold it: it takes hits but doesn\u2019t strike that turn.']],
+      ['Catching', ['Wild creatures can be caught. Bring one\u2019s Guard to half or less (it glows gold), then tap Bind. Bind costs 1 Starlight and never misses a glowing creature.', 'A wild creature at full Guard always survives its first hit with 1 Guard left, so even a strong deck can catch it. After that, a creature at 0 Guard shatters and is lost. Tap your own creature to Hold it: it takes hits but doesn\u2019t strike that turn.']],
       ['The Finisher circle', ['The round portrait at the bottom left is your leader\u2019s Finisher meter. Dealing and taking damage fills it to 10. When it glows, tap it and it fires first in the next Clash. Bosses start you part-charged after you rest at the gate.']],
       ['Merging and the Observatory', ['In the Observatory, tap a card and then a lit partner to merge two copies into the next tier. Every creature card shows its tier on a small tag (Tier 1, Tier 2, Tier 3, Drift, Star); the number in the star corner is its Starlight cost. Two tier 2s with matching sky halves make the rare Drift form. Two identical tier 3s fuse into a Star form (power 9, guard 13, still cost 5, the lineage\u2019s strongest trait). Drift and Star forms are final. The Sky Album shows which halves you have.']]
     ];
@@ -10946,7 +10960,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     choice(s2, 'Turn clock', [[true, 'On'], [false, 'Off']], set.clock, v => { set.clock = v; SB.meta.save(); logSet('clock', v); UI.go('settings'); });
     choice(s2, 'Reduce motion', [[false, 'Off'], [true, 'On']], !!set.reducedMotion, v => { set.reducedMotion = v; document.body.classList.toggle('rm', v); SB.meta.save(); logSet('reducedMotion', v); UI.go('settings'); });
     const s3 = sec('The Drift');
-    s3.appendChild(fit('Which body sets the Season and Star halves on new catches.', { max: 13, min: 12, lines: 2, cls: 'dim' }));
+    s3.appendChild(fit('Which body sets the Season and Star halves on new catches. Season signs follow the calendar; Star signs are the real constellations behind them.', { max: 13, min: 12, lines: 3, cls: 'dim' }));
+    s3.appendChild(fit('For more on this, look up tropical vs. sidereal zodiac.', { max: 13, min: 12, lines: 2, cls: 'cyan' }));
     choice(s3, 'Halves from', [['sun', 'Sun'], ['moon', 'Moon']], set.driftBody, v => { set.driftBody = v; SB.meta.save(); logSet('driftBody', v); UI.go('settings'); });
     const s4 = sec('Test sky');
     const test = set.test;
@@ -11113,7 +11128,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     const scroll = h('div', 'album-scroll');
     const intro = h('div', 'panel album-intro');
     intro.appendChild(para('Each sky window opens only so often. A Season-true or Star-true copy can be caught only while its window is open, and a sky event marks every catch made under it.'));
-    intro.appendChild(fit('Halves come from the ' + (body === 'sun' ? 'Sun' : 'Moon') + ' (Settings > The Drift)', { max: 13, min: 12, lines: 2, cls: 'cyan' }));
+    intro.appendChild(fit('Halves come from the ' + (body === 'sun' ? 'Sun' : 'Moon') + ' (Settings > The Drift). For more on this, look up tropical vs. sidereal zodiac.', { max: 13, min: 12, lines: 3, cls: 'cyan' }));
     scroll.appendChild(intro);
     const coll = st.collection || [];
     const win = (lin, half) => {

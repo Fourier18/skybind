@@ -1,7 +1,7 @@
 // Skybind service worker: lets the installed game open and play offline. Network first, bypassing the browser's
 // HTTP cache for the page itself, so a new version shows as soon as the phone is online; the last copy is kept for
 // offline play. './' and './index.html' are one entry. CACHE is renamed each version (tools/pages-index.js).
-const CACHE = 'skybind-0.4.0';
+const CACHE = 'skybind-0.4.1';
 const FILES = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './install.html', './troupe.webp'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

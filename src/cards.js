@@ -26,7 +26,7 @@
     3: { cost: 5, power: 7, guard: 10 },
     drift: { cost: 5, power: 8, guard: 10 },
     // v0.4.0 Star form: two identical tier 3s. Cost stays 5 so it can still land on turn 5 of a five-turn wild fight
-    // (Starlight caps at 6); it is a bigger step than tier 2 -> 3 and above Drift, and weighs 2.6 in Deck Power.
+    // (Starlight caps at 6); it is a bigger step than tier 2 -> 3 and above Drift, and weighs 4.2 in Deck Power.
     star: { cost: 5, power: 9, guard: 13 }
   };
   const STAR = { aries: ['starram', 'Ramnova Star'], taurus: ['starbull', 'Bulltitan Star'], gemini: ['startwin', 'Twintempest Star'], cancer: ['starshell', 'Carapax Star'] };
@@ -255,7 +255,9 @@
   // specials (Voltjay, Lunahare) 1.2. Loaner projections count x LOANER_WEIGHT (they hit for 1 less).
   // Tactics weigh 1 per Starlight. Accepts cardIds, CardInstances, { uid, cardId }, or save deck strings
   // ('loaner:<cardId>:<n>', 'tactic:<cardId>:<n>').
-  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2, star: 2.6 };
+  // star 4.2 (v0.4.1): a Star form counts a little more than the two tier 3s it was made from, so a merge never
+  // lowers Deck Power (every other merge already raises it)
+  const WEIGHT = { 1: 1, 2: 1.5, 3: 2, drift: 2.2, star: 4.2 };
   const LOANER_WEIGHT = 0.75, SPECIAL_WEIGHT = 1.2;
   function ratingOf(x) {
     let id = x, loaner = false;

@@ -64,7 +64,9 @@ test('merge rules', () => {
   r = C.mergeCheck(m('ramspark'), m('bullmoss'), {}); eq(r.ok, false);
   r = C.mergeCheck(m('ramblaze'), m('ramblaze'), {}); eq([r.resultId, r.cost, r.drift], ['ramnova', 150, false]);
   r = C.mergeCheck(m('ramblaze', { seasonTrue: true }), m('ramblaze', { starTrue: true }), {}); eq([r.resultId, r.cost, r.drift, r.altId], ['driftram', 250, true, 'ramnova']);
-  r = C.mergeCheck(m('ramnova'), m('ramnova'), {}); eq(r.ok, false);
+  r = C.mergeCheck(m('ramnova'), m('ramnova'), {}); eq([r.ok, r.resultId, r.cost, r.star], [true, 'starram', 400, true]);   // v0.4.0 Star form
+  r = C.mergeCheck(m('starram'), m('starram'), {}); eq(r.ok, false);
+  r = C.mergeCheck(m('driftram'), m('driftram'), {}); eq(r.ok, false);
   const x = C.merge(m('ramblaze', { seasonTrue: true, seasonSign: 'aries', starSign: 'pisces' }), m('ramblaze', { starTrue: true }));
   eq([x.cardId, x.seasonTrue, x.starTrue, x.seasonSign, x.loaner], ['driftram', true, true, 'aries', false]);
 });
@@ -221,10 +223,15 @@ test('bind: instant, costs 1 Starlight and 1 Bind, wins when all gone', () => {
 test('preview shows bind / shatter', () => {
   const s = wild(['ramspark', 'twinwisp', 'bullmoss']); BT.startTurn(s);
   put(s, 'p', 0, 'bullmoss', { loaner: true });      // 2 vs Ramspark 3 -> 1 bind
-  put(s, 'p', 1, 'ramspark');                         // 3 + 2 edge vs Twinwisp 3 -> shatter
-  const pv = BT.preview(s);
+  put(s, 'p', 1, 'ramspark');                         // 3 + 2 edge vs Twinwisp 3 at full guard -> survives at 1 (v0.4.1)
+  let pv = BT.preview(s);
   eq([pv[0].result, pv[0].dmg], ['bind', 2]);
-  eq([pv[1].result, pv[1].dmg], ['shatter', 5]);
+  eq([pv[1].result, pv[1].dmg], ['bind', 2]);
+  s.e.lanes[1].guard = 2;                             // already hurt: the next hit shatters
+  pv = BT.preview(s);
+  eq(pv[1].result, 'shatter');
+  s.e.lanes[1].guard = 3;
+  pv = BT.preview(s);
   eq(pv[2].result, 'none');
   BT.toggleHold(s, 1);
   eq(BT.preview(s)[1].result, 'none');

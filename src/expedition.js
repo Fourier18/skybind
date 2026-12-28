@@ -388,18 +388,19 @@
       const pr = player.deck && player.deck.length ? rating(player.deck) : (exp.deckRating || 20);
       const boss = node.type === 'boss';
       let target = pr * (boss ? DECK_MULT.boss : DECK_MULT.rival);
-      let foeLeader = boss ? 'tomoe' : 'nyx';
+      let foeLeader = boss ? 'tomoe' : 'nyx', foeHp = 20;
       const B = exp.boss;   // v0.3.0 Sky Circuit: a fixed-strength boss for this run's stage; the rival stays below it
       if (B && B.leader) {
-        if (boss) { target = B.power; foeLeader = B.leader; }
+        if (boss) { target = B.power; foeLeader = B.leader; foeHp = B.hp || SB.foeHp(foeLeader, (SB.ladderStage(B.stage) || {}).bossHp); }
         else {
           target = Math.min(target, B.power * 0.9);
           foeLeader = ['nyx', 'mizore', 'vivi', 'tomoe'].find(id => id !== B.leader && id !== me.leader) || 'nyx';
+          foeHp = SB.foeHp(foeLeader, SB.RIVAL_HP || 17);
         }
       }
       return Object.assign(common, {
         mode: boss ? 'boss' : 'rival', turnLimit: 8,
-        foe: { leader: foeLeader, hp: 20, deck: rivalDeck(target, U.hash(exp.seed + ':' + node.id + ':deck'), { level: boss ? 'boss' : 'rival' }), level: boss ? 'boss' : 'rival', rating: target },
+        foe: { leader: foeLeader, hp: foeHp, deck: rivalDeck(target, U.hash(exp.seed + ':' + node.id + ':deck'), { level: boss ? 'boss' : 'rival' }), level: boss ? 'boss' : 'rival', rating: target },
         binds: 0
       });
     }
@@ -414,7 +415,8 @@
     const ready = power >= next.needPower;
     const st = ready || cleared === 0 ? next : SB.ladderStage(cleared);
     const leader = st.boss === playerLeader ? st.alt : st.boss;
-    return { stage: st.stage, place: st.place, leader: leader, power: st.bossPower, need: st.needPower,
+    const rematch = !(ready || cleared === 0);
+    return { stage: st.stage, place: st.place, leader: leader, power: st.bossPower, hp: Math.round(SB.foeHp(leader, st.bossHp) * (rematch ? 0.8 : 1)), need: st.needPower,
       rematch: !(ready || cleared === 0), next: { stage: next.stage, place: next.place, leader: next.boss === playerLeader ? next.alt : next.boss, need: next.needPower, ready: ready } };
   }
 

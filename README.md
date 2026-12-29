@@ -2,7 +2,7 @@
 
 Skybind (working title) is a fast anime creature card battler that runs on the real sky.
 
-Current version: **v0.4.1** (shown in Settings). v0.1.0 was the first build.
+Current version: **v0.4.2** (shown in Settings). v0.1.0 was the first build.
 
 **Play it in your phone's browser:** https://fourier18.github.io/skybind/
 
@@ -27,6 +27,7 @@ You catch every card yourself on short expeditions, evolve creatures by merging 
 9. **Merge:** in the Observatory, hosted by Mizore from her radio booth, tap a card and then a lit partner to merge two copies into the next tier. Every creature card shows its tier on a small tag; the number in the star corner is the Starlight cost. Merge two tier 2s whose halves include one caught while the Moon was in the lineage's sign and one caught while the Moon stood among its stars, and you get the rare **Drift form**. Merge two identical tier 3s (400 Skyglass) and they fuse into a **Star form**: power 9, guard 13, still cost 5, with the lineage's strongest trait and its own flash moment. Drift and Star forms are final; tapping one says so.
 10. **Sky Album and odds:** the Sky Album shows which halves and sky marks you have and when the next windows open. **Today's odds** shows exactly what can roam and how often.
 11. **Friend battles:** on the Deck screen, copy your deck code and send it to a friend, who pastes it to fight your deck.
+12. **Play log:** every version (this site, the installed app and the Claude page) keeps a log of your fights, expeditions, merges and settings on your phone. In Settings > Help, **Send play log** opens your phone's share menu with the log as a file to send to Claude; **Copy play log** copies it as text instead.
 
 ## The real sky in the game
 

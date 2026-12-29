@@ -2610,6 +2610,31 @@
     });
     if (lines.length) { drift.appendChild(fit('Drift hints (catch on these dates)', { max: 13, min: 12, lines: 1, cls: 'gold' })); lines.forEach(l => drift.appendChild(fit(l, { max: 13, min: 12, lines: 2 }))); }
   };
+  // ---- play log export (Settings > Help) ----
+  function logNote(fb, text, bad) { fb.innerHTML = ''; fb.appendChild(fit(text, { max: 13, min: 12, lines: 3 })); fb.classList.remove('hidden'); fb.classList.toggle('danger', !!bad); refit(fb); }
+  function copyPlayLog(fb) {
+    const txt = tryf('log.export', () => SB.log.exportText(), '') || '';
+    const ok = () => logNote(fb, 'Copied the play log (' + Math.round(txt.length / 1024) + ' KB). Paste it into your chat with Claude.');
+    const fallback = () => { try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); const r = document.execCommand('copy'); ta.remove(); if (r) ok(); else logNote(fb, 'This browser would not copy. Use Send play log instead.', true); } catch (e) { logNote(fb, 'This browser would not copy. Use Send play log instead.', true); } };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, fallback); else fallback(); } catch (e) { fallback(); }
+  }
+  function sendPlayLog(fb) {
+    const txt = tryf('log.export', () => SB.log.exportText(), '') || '';
+    const name = 'skybind-play-log-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+    let file = null;
+    try { file = new File([txt], name, { type: 'application/json' }); } catch (e) { file = null; }
+    const download = () => {   // last resort: save the file, then attach it in the Claude app
+      try { const u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); logNote(fb, 'Saved ' + name + ' to your downloads. Attach it in your chat with Claude.'); }
+      catch (e) { copyPlayLog(fb); }
+    };
+    try {
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Skybind play log', text: 'Skybind play log, v' + SB.VERSION }).then(() => logNote(fb, 'Play log shared. Send it to Claude in the Claude app.'), e => { if (e && e.name === 'AbortError') return; download(); });
+        return;
+      }
+    } catch (e) { /* fall through */ }
+    download();
+  }
   function tierN(t) { return t === 'star' ? 5 : t === 'drift' ? 4 : (t | 0); }
 
   // =====================================================================
@@ -2718,6 +2743,14 @@
     hr.appendChild(btn('How to play', { cls: 'cyan', id: 'set-howto', max: 15, onClick: () => UI.go('howto', { from: 'settings' }) }));
     hr.appendChild(btn('Replay the walkthrough', { cls: 'small', id: 'set-replay', max: 14, onClick: () => { meta().coachSeen = {}; SB.meta.save(); UI.go('home', { radio: 'Walkthrough reset: each screen shows its tour again.' }); } }));
     sHelp.appendChild(hr);
+    // v0.4.2 play log: every version keeps one on the phone; this sends it through the phone's share menu
+    const nLog = (tryf('log.all', () => SB.log.all(), []) || []).length;
+    sHelp.appendChild(fit('Play log: ' + nLog + ' records on this phone (fights, expeditions, merges, settings). Send it to Claude so your games can be checked and tuned.', { max: 13, min: 12, lines: 3, cls: 'dim' }));
+    const logFb = para('', 'loc-msg hidden gold');
+    const lr2 = h('div', 'row2');
+    lr2.appendChild(btn('Send play log', { cls: 'primary', id: 'set-sendlog', max: 15, onClick: () => sendPlayLog(logFb) }));
+    lr2.appendChild(btn('Copy play log', { cls: 'small', id: 'set-copylog', max: 14, onClick: () => copyPlayLog(logFb) }));
+    sHelp.appendChild(lr2); sHelp.appendChild(logFb);
     const choice = (p, lbl, opts, val, onPick) => {
       const r = h('div', 'set-row'); r.appendChild(fit(lbl, { max: 14, min: 12, lines: 2, cls: 'set-l' }));
       const g = h('div', 'set-opts');

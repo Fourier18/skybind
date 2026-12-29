@@ -19,7 +19,7 @@
 
   // ---- Finisher use rule (plan): meter full and it would shatter at least one creature or deal 4+ to the leader ----
   function finisherChoice(s, side) {
-    const S = s[side], F = B().FINISHERS[S.leader];
+    const S = s[side], F = B().finOf ? B().finOf(s, side) : B().FINISHERS[S.leader];
     if (!F || S.finisher < B().METER_MAX) return null;
     const q = side === 'p' ? s.queued : s.ePlan;
     if (q.some(a => a.kind === 'finisher')) return null;

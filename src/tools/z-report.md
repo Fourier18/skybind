@@ -1,6 +1,6 @@
 # Skybind full gameplay test suite
 
-Generated 2026-12-28T23:13:36.012Z by `node tools/z-suite.js` (v0.4.0).
+Generated 2026-12-29T01:06:53.057Z by `node tools/z-suite.js` (v0.4.3).
 
 ## 1. Rule checks: 34 / 34 passed
 - PASS merge tier 1 -> tier 2
@@ -43,27 +43,27 @@ Targets: boss about 45 to 60% at the gate, rival about 60 to 75%, wild about 85%
 
 | Stage | Boss | Gate | Deck Power (plain / 1 Star / 2 Stars) | Boss win plain | Boss win 1 Star | Boss win 2 Stars | Rival win plain | Rival win 2 Stars | Wild win / catch plain |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Rooftop Stage | Nyx (deck 22, health 17) | 20 | 20 / - / - | 65% | - | - | 54% | - | 100% / 100% |
-| 2 Harbor Lights | Mizore (deck 29, health 15) | 26 | 28 / 40 / - | 49% | 83% | - | 82% | - | 100% / 100% |
-| 3 Neon Shrine | Nyx (deck 38, health 21) | 34 | 35 / 40 / 60 | 64% | 86% | 88% | 68% | 95% | 100% / 100% |
-| 4 Champion’s Dome | Tomoe (deck 48, health 24) | 44 | 45 / 44 / 60 | 53% | 81% | 87% | 71% | 95% | 99% / 100% |
-| 5 Encore 1 | Tomoe (deck 58, health 27) | 54 | 56 / 55 / 60 | 56% | 85% | 93% | 65% | 98% | 94% / 98% |
+| 1 Rooftop Stage | Nyx (deck 22, health 23) | 20 | 20 / - / - | 65% | - | - | 54% | - | 100% / 100% |
+| 2 Harbor Lights | Mizore (deck 29, health 15) | 26 | 28 / 40 / - | 49% | 83% | - | 80% | - | 100% / 100% |
+| 3 Neon Shrine | Nyx (deck 38, health 29) | 34 | 35 / 40 / 60 | 61% | 95% | 95% | 68% | 95% | 100% / 100% |
+| 4 Champion’s Dome | Tomoe (deck 48, health 26) | 44 | 45 / 44 / 60 | 56% | 81% | 91% | 77% | 97% | 99% / 100% |
+| 5 Encore 1 | Tomoe (deck 58, health 29) | 54 | 56 / 55 / 60 | 57% | 89% | 93% | 73% | 98% | 94% / 98% |
 
 Boss win at the gate by your leader (plain decks, 200 fights per cell):
 
 | Stage | Vivi | Mizore | Nyx | Tomoe |
 | --- | --- | --- | --- | --- |
-| 1 | 63% vs Nyx | 30% vs Nyx | 64% vs Mizore | 60% vs Nyx |
+| 1 | 73% vs Nyx | 21% vs Nyx | 64% vs Mizore | 43% vs Nyx |
 | 2 | 51% vs Mizore | 83% vs Vivi | 62% vs Mizore | 44% vs Mizore |
-| 3 | 64% vs Nyx | 79% vs Vivi | 59% vs Vivi | 62% vs Vivi |
-| 4 | 47% vs Tomoe | 68% vs Tomoe | 60% vs Tomoe | 46% vs Nyx |
+| 3 | 68% vs Nyx | 79% vs Vivi | 59% vs Vivi | 62% vs Vivi |
+| 4 | 50% vs Tomoe | 75% vs Tomoe | 65% vs Tomoe | 50% vs Nyx |
 
 ## 3. Careers (20 saves x 60 runs each, starter deck, Vivi, a daily and a free run per day, best catches kept, merges whenever Skyglass allows, best 20-card deck)
 
 | Star merges | Median run Stage 1 cleared | Stage 2 | Stage 3 | Stage 4 | Saves reaching Stage 4 cleared | Boss win on first tries (stages 1-4) | Rematch wins | Deck Power at run 60 (median) | Star forms owned (mean) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| off | 2 | 4 | 7 | 10 | 20/20 | 63% of 32 · 56% of 36 · 35% of 57 · 34% of 59 | 59% of 445 | 76 | 0.0 |
-| on | 2 | 4 | 6 | 11 | 20/20 | 57% of 35 · 59% of 34 · 49% of 41 · 31% of 64 | 52% of 110 | 127 | 13.7 |
+| off | 2 | 3 | 5 | 9 | 20/20 | 80% of 25 · 67% of 30 · 45% of 44 · 38% of 52 | 65% of 481 | 78 | 0.0 |
+| on | 2 | 4 | 6 | 8 | 20/20 | 61% of 33 · 57% of 35 · 51% of 39 · 33% of 60 | 54% of 177 | 127 | 14.7 |
 
 Saves that never cleared Stage 1 in 60 runs: 0.
 
@@ -74,4 +74,4 @@ Saves that never cleared Stage 1 in 60 runs: 0.
 - g-node: 47 / 47 passed
 - sx-test: 22 / 22 passed
 
-Star Deck Power weight 4.2, Star merge cost 400. Whole run 33 s.
+Star Deck Power weight 4.2, Star merge cost 400. Whole run 43 s.

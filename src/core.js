@@ -2,7 +2,7 @@
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.4.3';
+  SB.VERSION = '0.4.4';
 
   // ---- Event bus ----
   const handlers = {};
@@ -138,7 +138,7 @@
   // v0.4.1 (tools/z-suite.js): a boss's difficulty comes mostly from her Finisher, not her deck, so each friend's
   // health is scaled to even them out: Mizore's heal-and-draw drags fights to dawn, Nyx's single hit is the weakest.
   // Boss health = stage bossHp x this factor; rivals get SB.RIVAL_HP x this factor.
-  SB.FOE_HP = { vivi: 0.92, tomoe: 0.87, nyx: 0.9, mizore: 0.75 };
+  SB.FOE_HP = { vivi: 0.92, tomoe: 0.93, nyx: 1.24, mizore: 0.75 };   // v0.4.4: Nyx and Tomoe bosses use their original Finishers
   SB.RIVAL_HP = 17;   // rivals sit below bosses: base health 17 x the friend's factor
   SB.foeHp = function (leader, base) { return Math.max(10, Math.round((base || 20) * (SB.FOE_HP[leader] || 1))); };
   SB.ladderStage = function (n) {

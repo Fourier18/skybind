@@ -2211,7 +2211,8 @@
     delete exp._battle;
     meta().fights = (meta().fights | 0) + 1;
     SB.meta.setCurrent(exp);
-    SB.log.fight(s, { node: node.type, clock: ctx.clockSecs, secondWind: !!ctx.secondWindUsed, expedition: exp.id, daily: !!exp.daily, skyglass: fr.skyglass || 0 });
+    SB.log.fight(s, { node: node.type, clock: ctx.clockSecs, secondWind: !!ctx.secondWindUsed, expedition: exp.id, daily: !!exp.daily, skyglass: fr.skyglass || 0, maxHp: exp.maxHp || 20, expHpAfter: exp.hp,
+      stage: (node.type === 'boss' || node.type === 'rival') && exp.boss ? exp.boss.stage : null, rematch: node.type === 'boss' && exp.boss ? !!exp.boss.rematch : null, deckPower: Math.round(tryf('dp', () => SB.cards.deckRating(SB.meta.deckInstances()), 0) || 0) });
     const boundN = (sum.bound || []).length;
     ctx.skySheet = false; ctx.detailOpenPause = false;
     if (sum.sky) {   // the run's running total, for the results screen

@@ -100,6 +100,8 @@
         return SB.log.record('fight', Object.assign({
           mode: s.mode, result: sum.result || s.over, turns: sum.turns != null ? sum.turns : s.turn,
           hpLeft: s.p ? s.p.hp : null, foeHpLeft: s.e && s.e.leader ? s.e.hp : null,
+          hpStart: s.p ? s.p.startHp : null, finisherStart: s.p ? s.p.startFinisher : null,
+          foeLeader: s.e && s.e.leader ? s.e.leader : null, foeHpStart: s.e && s.e.leader ? s.e.startHp : null, foeLevel: s.eLevel || null, leader: s.p ? s.p.leader : null,
           cardsPlayed: sum.cardsPlayed || [], bound: (sum.bound || []).map(b => (b && b.cardId) || b),
           sky: sky ? { date: sky.date, moonStar: sky.moon && sky.moon.star, moonSeason: sky.moon && sky.moon.season, lit: sky.moon && sky.moon.lit, retro: sky.retro } : null,
           weather: s.weather || null,

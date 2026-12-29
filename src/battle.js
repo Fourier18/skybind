@@ -22,6 +22,13 @@
     tomoe: { move: 'Last Light', target: 'none', allDmg: 1, leaderDmg: 5, text: '1 damage to every enemy creature and 5 to the enemy leader.' }
   };
 
+  // v0.4.4: as a rival or boss, Nyx and Tomoe keep their original Finishers; the stronger ones above are for the
+  // player's side (and friend battles), so the v0.4.1 leader buff never made bosses harder.
+  const FOE_FINISHERS = {
+    nyx: { move: 'Umbra Cut', target: 'enemyCreature', dmg: 6, text: '6 damage to one enemy creature.' },
+    tomoe: { move: 'Last Light', target: 'none', leaderDmg: 4, text: '4 damage to the enemy leader.' }
+  };
+  function finOf(s, side) { const L = s[side] && s[side].leader; return (side === 'e' && (s.mode === 'boss' || s.mode === 'rival') && FOE_FINISHERS[L]) || FINISHERS[L]; }
   function def(id) { return SB.cards.get(id); }
   function other(side) { return side === 'p' ? 'e' : 'p'; }
 
@@ -242,6 +249,7 @@
     };
     if (pl.maxHp) s.p.maxHp = pl.maxHp;
     if (pl.finisher) s.p.finisher = Math.min(METER_MAX, pl.finisher);
+    s.p.startHp = s.p.hp; s.p.startFinisher = s.p.finisher; if (s.e.leader) s.e.startHp = s.e.hp;   // for the play log (v0.4.4)
     // decks
     s.p.deck = (pl.deck || []).map((x, i) => entryFrom(x, i, s));
     if (tut) {
@@ -438,7 +446,7 @@
   }
   function queueFinisherSide(s, side, target) {
     const S = s[side], q = side === 'p' ? s.queued : s.ePlan;
-    const F = FINISHERS[S.leader];
+    const F = finOf(s, side);
     if (!F || S.finisher < METER_MAX || q.some(a => a.kind === 'finisher') || s.over) return { ok: false, reason: 'Finisher not ready' };
     const item = { kind: 'finisher', uid: null, cardId: null, lane: null, target: 'none', cost: 0, move: F.move, leader: S.leader };
     if (F.target === 'enemyCreature') {
@@ -538,7 +546,7 @@
 
   // ---- clash ----
   function runFinisher(s, side, a, ev) {
-    const S = s[side], F = FINISHERS[S.leader], os = other(side), op = s[os];
+    const S = s[side], F = finOf(s, side), os = other(side), op = s[os];
     if (!F) return;
     S.finisher = 0;
     ev.push({ t: 'finisher', side: side, leader: S.leader, move: F.move });
@@ -1017,7 +1025,7 @@
     queueFinisher: queueFinisher, toggleHold: toggleHold, bind: bind, preview: preview, clash: clash,
     autoPlay: autoPlay, summary: summary, secondWind: secondWind, clone: clone,
     costOf: costOf, bindLine: bindLine, tacticTarget: tacticTarget, reduction: reduction, strikeDmg: strikeDmg,
-    FINISHERS: FINISHERS, HAND_MAX: HAND_MAX, METER_MAX: METER_MAX, WEATHER_FAVOURS: WEATHER_FAVOURS,
+    FINISHERS: FINISHERS, FOE_FINISHERS: FOE_FINISHERS, finOf: finOf, HAND_MAX: HAND_MAX, METER_MAX: METER_MAX, WEATHER_FAVOURS: WEATHER_FAVOURS,
     effectsFor: effectsFor, explain: explain, cardSky: cardSky, powerParts: powerParts, costParts: costParts, skyResult: skyResult,
     WEATHER_POWER: WEATHER_POWER, CALM_DRAW: CALM_DRAW, OPENING: OPENING,
     _rnd: rnd, _makeUnit: makeUnit, _refreshPower: refreshPower

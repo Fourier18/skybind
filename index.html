@@ -1204,7 +1204,7 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
    Written by the integrator. Every module adds itself to globalThis.SB. Works in Node and the browser. */
 (function (SB) {
   'use strict';
-  SB.VERSION = '0.4.3';
+  SB.VERSION = '0.4.4';
 
   // ---- Event bus ----
   const handlers = {};
@@ -1340,7 +1340,7 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
   // v0.4.1 (tools/z-suite.js): a boss's difficulty comes mostly from her Finisher, not her deck, so each friend's
   // health is scaled to even them out: Mizore's heal-and-draw drags fights to dawn, Nyx's single hit is the weakest.
   // Boss health = stage bossHp x this factor; rivals get SB.RIVAL_HP x this factor.
-  SB.FOE_HP = { vivi: 0.92, tomoe: 0.87, nyx: 0.9, mizore: 0.75 };
+  SB.FOE_HP = { vivi: 0.92, tomoe: 0.93, nyx: 1.24, mizore: 0.75 };   // v0.4.4: Nyx and Tomoe bosses use their original Finishers
   SB.RIVAL_HP = 17;   // rivals sit below bosses: base health 17 x the friend's factor
   SB.foeHp = function (leader, base) { return Math.max(10, Math.round((base || 20) * (SB.FOE_HP[leader] || 1))); };
   SB.ladderStage = function (n) {
@@ -3228,6 +3228,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     tomoe: { move: 'Last Light', target: 'none', allDmg: 1, leaderDmg: 5, text: '1 damage to every enemy creature and 5 to the enemy leader.' }
   };
 
+  // v0.4.4: as a rival or boss, Nyx and Tomoe keep their original Finishers; the stronger ones above are for the
+  // player's side (and friend battles), so the v0.4.1 leader buff never made bosses harder.
+  const FOE_FINISHERS = {
+    nyx: { move: 'Umbra Cut', target: 'enemyCreature', dmg: 6, text: '6 damage to one enemy creature.' },
+    tomoe: { move: 'Last Light', target: 'none', leaderDmg: 4, text: '4 damage to the enemy leader.' }
+  };
+  function finOf(s, side) { const L = s[side] && s[side].leader; return (side === 'e' && (s.mode === 'boss' || s.mode === 'rival') && FOE_FINISHERS[L]) || FINISHERS[L]; }
   function def(id) { return SB.cards.get(id); }
   function other(side) { return side === 'p' ? 'e' : 'p'; }
 
@@ -3448,6 +3455,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     };
     if (pl.maxHp) s.p.maxHp = pl.maxHp;
     if (pl.finisher) s.p.finisher = Math.min(METER_MAX, pl.finisher);
+    s.p.startHp = s.p.hp; s.p.startFinisher = s.p.finisher; if (s.e.leader) s.e.startHp = s.e.hp;   // for the play log (v0.4.4)
     // decks
     s.p.deck = (pl.deck || []).map((x, i) => entryFrom(x, i, s));
     if (tut) {
@@ -3644,7 +3652,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
   }
   function queueFinisherSide(s, side, target) {
     const S = s[side], q = side === 'p' ? s.queued : s.ePlan;
-    const F = FINISHERS[S.leader];
+    const F = finOf(s, side);
     if (!F || S.finisher < METER_MAX || q.some(a => a.kind === 'finisher') || s.over) return { ok: false, reason: 'Finisher not ready' };
     const item = { kind: 'finisher', uid: null, cardId: null, lane: null, target: 'none', cost: 0, move: F.move, leader: S.leader };
     if (F.target === 'enemyCreature') {
@@ -3744,7 +3752,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
 
   // ---- clash ----
   function runFinisher(s, side, a, ev) {
-    const S = s[side], F = FINISHERS[S.leader], os = other(side), op = s[os];
+    const S = s[side], F = finOf(s, side), os = other(side), op = s[os];
     if (!F) return;
     S.finisher = 0;
     ev.push({ t: 'finisher', side: side, leader: S.leader, move: F.move });
@@ -4223,7 +4231,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     queueFinisher: queueFinisher, toggleHold: toggleHold, bind: bind, preview: preview, clash: clash,
     autoPlay: autoPlay, summary: summary, secondWind: secondWind, clone: clone,
     costOf: costOf, bindLine: bindLine, tacticTarget: tacticTarget, reduction: reduction, strikeDmg: strikeDmg,
-    FINISHERS: FINISHERS, HAND_MAX: HAND_MAX, METER_MAX: METER_MAX, WEATHER_FAVOURS: WEATHER_FAVOURS,
+    FINISHERS: FINISHERS, FOE_FINISHERS: FOE_FINISHERS, finOf: finOf, HAND_MAX: HAND_MAX, METER_MAX: METER_MAX, WEATHER_FAVOURS: WEATHER_FAVOURS,
     effectsFor: effectsFor, explain: explain, cardSky: cardSky, powerParts: powerParts, costParts: costParts, skyResult: skyResult,
     WEATHER_POWER: WEATHER_POWER, CALM_DRAW: CALM_DRAW, OPENING: OPENING,
     _rnd: rnd, _makeUnit: makeUnit, _refreshPower: refreshPower
@@ -4254,7 +4262,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
 
   // ---- Finisher use rule (plan): meter full and it would shatter at least one creature or deal 4+ to the leader ----
   function finisherChoice(s, side) {
-    const S = s[side], F = B().FINISHERS[S.leader];
+    const S = s[side], F = B().finOf ? B().finOf(s, side) : B().FINISHERS[S.leader];
     if (!F || S.finisher < B().METER_MAX) return null;
     const q = side === 'p' ? s.queued : s.ePlan;
     if (q.some(a => a.kind === 'finisher')) return null;
@@ -8181,6 +8189,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
         return SB.log.record('fight', Object.assign({
           mode: s.mode, result: sum.result || s.over, turns: sum.turns != null ? sum.turns : s.turn,
           hpLeft: s.p ? s.p.hp : null, foeHpLeft: s.e && s.e.leader ? s.e.hp : null,
+          hpStart: s.p ? s.p.startHp : null, finisherStart: s.p ? s.p.startFinisher : null,
+          foeLeader: s.e && s.e.leader ? s.e.leader : null, foeHpStart: s.e && s.e.leader ? s.e.startHp : null, foeLevel: s.eLevel || null, leader: s.p ? s.p.leader : null,
           cardsPlayed: sum.cardsPlayed || [], bound: (sum.bound || []).map(b => (b && b.cardId) || b),
           sky: sky ? { date: sky.date, moonStar: sky.moon && sky.moon.star, moonSeason: sky.moon && sky.moon.season, lit: sky.moon && sky.moon.lit, retro: sky.retro } : null,
           weather: s.weather || null,
@@ -10418,7 +10428,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.SB;
     delete exp._battle;
     meta().fights = (meta().fights | 0) + 1;
     SB.meta.setCurrent(exp);
-    SB.log.fight(s, { node: node.type, clock: ctx.clockSecs, secondWind: !!ctx.secondWindUsed, expedition: exp.id, daily: !!exp.daily, skyglass: fr.skyglass || 0 });
+    SB.log.fight(s, { node: node.type, clock: ctx.clockSecs, secondWind: !!ctx.secondWindUsed, expedition: exp.id, daily: !!exp.daily, skyglass: fr.skyglass || 0, maxHp: exp.maxHp || 20, expHpAfter: exp.hp,
+      stage: (node.type === 'boss' || node.type === 'rival') && exp.boss ? exp.boss.stage : null, rematch: node.type === 'boss' && exp.boss ? !!exp.boss.rematch : null, deckPower: Math.round(tryf('dp', () => SB.cards.deckRating(SB.meta.deckInstances()), 0) || 0) });
     const boundN = (sum.bound || []).length;
     ctx.skySheet = false; ctx.detailOpenPause = false;
     if (sum.sky) {   // the run's running total, for the results screen

@@ -25,6 +25,37 @@
     try { if (typeof localStorage !== 'undefined') localStorage.setItem(AKEY, JSON.stringify(a)); }
     catch (e) { try { a = a.slice(-Math.floor(AMAX / 3)); memA = a; localStorage.setItem(AKEY, JSON.stringify(a)); } catch (e2) { /* storage full */ } }
   }
+  // v0.4.3: every record also goes to Joshua's Google Form in the background (GitHub Pages and the installed app; the
+  // Claude page already has its own database). Unsent records wait on the phone and go when it is back online.
+  const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScaUR_ki4sBqw53oiicYDeNYYXtuatYTSIbqQOokoAD3YgjWg/formResponse';
+  const FKEY = 'skybind.playlog.form.v1', FINIT = 'skybind.playlog.formInit.v1', FMAX = 3000;
+  let memF = [], sending = false;
+  const onClaude = () => { try { return typeof window !== 'undefined' && !!(window.claude && typeof window.claude.use === 'function'); } catch (e) { return false; } };
+  function readF() { try { if (typeof localStorage === 'undefined') return memF.slice(); return JSON.parse(localStorage.getItem(FKEY) || '[]') || []; } catch (e) { return memF.slice(); } }
+  function writeF(q) { q = q.slice(-FMAX); memF = q; try { if (typeof localStorage !== 'undefined') localStorage.setItem(FKEY, JSON.stringify(q)); } catch (e) { /* full */ } }
+  function formQueue(rec) { if (onClaude()) return; try { if (typeof localStorage !== 'undefined' && !localStorage.getItem(FINIT)) return; } catch (e) { /* ignore */ } const q = readF(); q.push(rec); writeF(q); sendForm(); }
+  function sendForm() {
+    if (sending || onClaude() || typeof fetch !== 'function') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const q = readF(); if (!q.length) return;
+    sending = true;
+    const rec = q[0];
+    const body = 'entry.1989775646=' + encodeURIComponent('Skybind') + '&entry.1667316869=' + encodeURIComponent(rec.v || SB.VERSION) + '&entry.959500977=' + encodeURIComponent(JSON.stringify(rec));
+    let p; try { p = fetch(FORM, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, keepalive: body.length < 60000 }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).then(() => {
+      const now = readF(); if (now.length && now[0].at === rec.at && now[0].kind === rec.kind) now.shift(); writeF(now);
+      sending = false; if (now.length) setTimeout(sendForm, 400);
+    }, () => { sending = false; setTimeout(sendForm, 60000); });   // offline or blocked: try again in a minute
+  }
+  // first open of this version: send the records already on the phone, once
+  function formInit() {
+    try {
+      if (onClaude() || typeof localStorage === 'undefined') return;
+      if (!localStorage.getItem(FINIT)) { localStorage.setItem(FINIT, '1'); const have = readA(); if (have.length) writeF(readF().concat(have)); }
+      sendForm();
+      if (typeof window !== 'undefined') window.addEventListener('online', sendForm);
+    } catch (e) { /* never blocks the game */ }
+  }
   // first run of this version: copy any records still waiting in the old queue into the full log
   (function seed() { try { if (typeof localStorage === 'undefined' || localStorage.getItem(AKEY)) return; const q = readQ().map(x => x && x.rec).filter(Boolean); if (q.length) localStorage.setItem(AKEY, JSON.stringify(q.slice(-AMAX))); } catch (e) { /* ignore */ } })();
   function put(id, rec) {
@@ -43,7 +74,8 @@
 
   SB.log = {
     last: null,
-    init() { connect(); },
+    init() { connect(); setTimeout(formInit, 3000); },
+    formPending() { return readF().length; },
     record(kind, data) {
       try {
         connect();
@@ -52,6 +84,7 @@
         const id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
         if (db) put(id, clean); else enqueue(id, clean);
         keep(clean);
+        formQueue(clean);
         SB.log.last = clean;
         return id;
       } catch (e) { return null; }

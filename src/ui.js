@@ -2745,7 +2745,8 @@
     sHelp.appendChild(hr);
     // v0.4.2 play log: every version keeps one on the phone; this sends it through the phone's share menu
     const nLog = (tryf('log.all', () => SB.log.all(), []) || []).length;
-    sHelp.appendChild(fit('Play log: ' + nLog + ' records on this phone (fights, expeditions, merges, settings). Send it to Claude so your games can be checked and tuned.', { max: 13, min: 12, lines: 3, cls: 'dim' }));
+    const onCl = tryf('weather.host', () => SB.weather.host(), '') === 'claude', pend = tryf('log.pend', () => SB.log.formPending(), 0) | 0;
+    sHelp.appendChild(fit('Play log: ' + nLog + ' records on this phone (fights, expeditions, merges, settings). ' + (onCl ? 'On this page they also go to the page\u2019s own database.' : 'Each play is also sent to the game creator\u2019s Google Form in the background' + (pend ? ' (' + pend + ' waiting to send)' : '') + '.') + ' Send or copy the whole log for Claude any time.', { max: 13, min: 12, lines: 4, cls: 'dim' }));
     const logFb = para('', 'loc-msg hidden gold');
     const lr2 = h('div', 'row2');
     lr2.appendChild(btn('Send play log', { cls: 'primary', id: 'set-sendlog', max: 15, onClick: () => sendPlayLog(logFb) }));

@@ -129,7 +129,10 @@
   // ---------- heroines on screen (illustrated portraits from SB.art.portrait; crops: full, tall, bust, face) ----------
   function portrait(id, mood, crop) { return tryf('portrait', () => SB.art.portrait(id, mood, crop)) || ''; }
   function heroCol(id) { return tryf('heroColor', () => SB.art.heroColor(id), null) || ['#FF2FB3', '#FFC93C']; }
-  function firstName(id) { return String(((SB.HEROINES[id] || {}).name || id)).split(' ')[0]; }
+  function firstName(id) { if (isArch(id)) return SB.foeInfo(id).first; return String(((SB.HEROINES[id] || {}).name || id)).split(' ')[0]; }
+  // v0.5.0 phase 2: a foe can be a heroine or an Archon; heroLike(id) gives either the same shape as SB.HEROINES[id]
+  function isArch(id) { return !!(SB.archons && SB.archons.is(id)); }
+  function heroLike(id) { if (isArch(id)) { const F = SB.foeInfo(id); return { name: F.name, role: F.role + ' \u00b7 ' + F.first, move: F.move, element: F.element }; } return SB.HEROINES[id] || { name: id }; }
   // the four heroines in roster order (core.js SB.HERO_ORDER)
   function heroOrder() { return (SB.HERO_ORDER || Object.keys(SB.HEROINES)).filter(id => SB.HEROINES[id]); }
   // playable leaders, and whether one is open (unlockRuns 0 = from the start, else after that many finished expeditions)
@@ -206,12 +209,12 @@
   // Fight screen: leader strips in the free margins above and below the board (never over it)
   const FOE_ROLE = { nyx: 'Friendly rival', tomoe: 'Troupe champion', vivi: 'Friendly rival', mizore: 'Friendly rival' };
   function heroStrip(id, side, line) {
-    const H = SB.HEROINES[id] || { name: id };
+    const H = heroLike(id);
     const s = h('div', 'bt-hero bt-hero-' + side);
     s.style.setProperty('--hc', heroCol(id)[0]); s.style.setProperty('--ha', heroCol(id)[1]);
     s.appendChild(h('div', 'bth-face', portrait(id, 'idle', 'bust')));
     const tx = h('div', 'bth-text');
-    tx.appendChild(fit(side === 'e' ? (FOE_ROLE[id] || 'Foe') + ' · ' + (H.role || '') : 'Your leader', { max: 12, min: 12, lines: 1, cls: 'bth-kicker' }));
+    tx.appendChild(fit(side === 'e' ? (isArch(id) ? 'Archon' : (FOE_ROLE[id] || 'Foe')) + ' · ' + (H.role || '') : 'Your leader', { max: 12, min: 12, lines: 1, cls: 'bth-kicker' }));
     tx.appendChild(fit(H.name, { max: 18, min: 12, lines: 1, cls: 'dela bth-name', short: firstName(id) }));
     tx.appendChild(fit(line || (H.move ? 'Finisher: ' + H.move : ''), { max: 13, min: 12, lines: 2, cls: 'bth-line' }));
     s.appendChild(tx);
@@ -225,7 +228,7 @@
       let el = ctx.els[key];
       if (!id || hgt < 46) { if (el) el.classList.add('hidden'); return; }
       // inside the battle root (after the tip, so a tip hides the foe strip), in the margins above and below the board
-      if (!el) { el = ctx.els[key] = heroStrip(id, side, side === 'p' ? null : FOE_LINES[id] && FOE_LINES[id][1]); root.appendChild(el); }
+      if (!el) { el = ctx.els[key] = heroStrip(id, side, side === 'p' ? null : isArch(id) ? SB.foeInfo(id).power : FOE_LINES[id] && FOE_LINES[id][1]); root.appendChild(el); }
       el.classList.remove('hidden');
       // a tall screen keeps the foe strip clear of the tip row (the tip sits just above the board, up to 64 px)
       const above = side === 'e' && pad - 76 >= 56, sh = above ? Math.floor(pad - 76) : hgt;
@@ -255,8 +258,8 @@
   function versusIntro(ctx) {
     const foe = ctx.s.e.leader, me = ctx.s.p.leader;
     if (!foe || !UI.stage) return Promise.resolve();
-    const L = ctx.friend ? ['Friend battle', 'A friend\u2019s deck, led by ' + firstName(foe) + '.'] : (FOE_LINES[foe] || ['Battle', '']);
-    const H = SB.HEROINES[foe] || { name: foe };
+    const L = ctx.friend ? ['Friend battle', 'A friend\u2019s deck, led by ' + firstName(foe) + '.'] : isArch(foe) ? [SB.foeInfo(foe).role + ' \u00b7 Archon battle', SB.foeInfo(foe).lines[0]] : (FOE_LINES[foe] || ['Battle', '']);
+    const H = heroLike(foe);
     const ov = h('div', 'vs-intro vs-' + (ctx.mode || 'rival'));
     ov.style.setProperty('--hc', heroCol(foe)[0]); ov.style.setProperty('--ha', heroCol(foe)[1]); ov.style.setProperty('--mc', heroCol(me)[0]);
     ov.appendChild(h('div', 'vs-rays'));
@@ -545,17 +548,25 @@
     const p = h('div', 'circuit panel ornate');
     if (!c) return p;
     const stg = c.next.stage, total = SB.LADDER.length;
-    p.appendChild(fit('Sky Circuit · ' + (stg <= total ? 'Stage ' + stg + ' of ' + total : 'Encore ' + (stg - total)), { max: 16, min: 12, lines: 1, cls: 'dela gold' }));
-    p.appendChild(fit('The troupe\u2019s friendly tournament. Each stage ends with a boss fight against one of your friends. Stages beaten: ' + (st.ladder.cleared | 0) + '.', { max: 13, min: 12, lines: 3 }));
+    const arch = isArch(c.next.leader);
+    if (arch) {
+      // v0.5.0 phase 2: after the Sky Circuit, the Archon Courts
+      p.appendChild(fit('Archon Courts \u00b7 ' + c.next.place.split(':')[0], { max: 16, min: 12, lines: 1, cls: 'dela gold' }));
+      p.appendChild(fit('The Archons rule the cosmos through the zodiac. Each expedition can end with one of them, and every Archon you beat wins its sign back for humanity. Archons beaten: ' + Math.max(0, (st.ladder.cleared | 0) - total) + ' of 12.', { max: 13, min: 12, lines: 4 }));
+    } else {
+      p.appendChild(fit('Sky Circuit · ' + (stg <= total ? 'Stage ' + stg + ' of ' + total : 'Encore ' + (stg - total)), { max: 16, min: 12, lines: 1, cls: 'dela gold' }));
+      p.appendChild(fit('The troupe\u2019s friendly tournament. Each stage ends with a boss fight against one of your friends. Stages beaten: ' + (st.ladder.cleared | 0) + '.', { max: 13, min: 12, lines: 3 }));
+    }
     const row = h('div', 'cp-row');
     row.appendChild(h('div', 'cp-face', portrait(c.next.leader, 'idle', 'face')));
     const tx = h('div', 'cp-text');
-    tx.appendChild(fit('Next boss: ' + (SB.HEROINES[c.next.leader] || {}).name + ' at the ' + c.next.place, { max: 14, min: 12, lines: 2, cls: 'cyan' }));
+    tx.appendChild(fit('Next boss: ' + heroLike(c.next.leader).name + (isArch(c.next.leader) ? ', ' + c.next.place.split(':')[0] : ' at the ' + c.next.place), { max: 14, min: 12, lines: 2, cls: 'cyan' }));
     const need = c.next.need, pct = need ? Math.min(100, Math.round(power / need * 100)) : 100;
     tx.appendChild(fit('Your Deck Power: ' + power + (need ? ' of ' + need + ' needed' : ''), { max: 14, min: 12, lines: 1, cls: c.next.ready ? 'gold' : '' }));
     const bar = h('div', 'cp-bar' + (c.next.ready ? ' ready' : '')); bar.appendChild(h('div', 'cp-fill')); bar.firstChild.style.width = pct + '%'; tx.appendChild(bar);
     row.appendChild(tx); p.appendChild(row);
     if (c.next.ready) p.appendChild(fit('You\u2019re strong enough. Win an expedition\u2019s boss fight to clear this stage.', { max: 13, min: 12, lines: 2, cls: 'gold' }));
+    else if (c.next.locked) p.appendChild(fit(heroLike(c.next.leader).name + ' hasn\u2019t reached the sky yet. Until it does, expeditions end with a rematch against ' + firstName(c.leader) + '.', { max: 13, min: 12, lines: 3 }));
     else p.appendChild(fit('Not yet: this stage opens at Deck Power ' + need + '. Until then, expeditions end with a rematch against ' + firstName(c.leader) + '. Grow your power by catching creatures (they replace loaners) and merging copies into tier 2 and 3.', { max: 13, min: 12, lines: 4 }));
     return p;
   }
@@ -645,6 +656,17 @@
       ctx.els.bindSlot ? { title: 'Bind to catch', face: 'mizore', text: 'Hit a wild creature until its Guard is half or less: it glows gold. Then tap Bind (costs 1 Starlight). At 0 Guard it shatters and is lost, so tap your own creature to Hold it back when one more hit would be too much.', target: () => ctx.els.bindSlot } : null,
       { title: firstName(lead) + '\u2019s Finisher', face: lead, text: 'This circle is your leader\u2019s Finisher meter. Dealing and taking damage fills it to 10. When it glows, tap it: ' + (F.move || 'her Finisher') + ', ' + (F.text || '') , target: '.bb-face' }
     ]);
+    // v0.5.0 phase 2: the first Archon fight explains the Archon's parts
+    if (ctx.mode === 'boss' && ctx.s.arch) {
+      const A = SB.archons.get(ctx.s.e.leader) || {}, D = A.decree || {};
+      return coachP('fight-archon', [
+        { title: 'The Archons', face: 'vivi', text: 'The Archons rule the cosmos through the zodiac. Each one holds a sign. Beat it with your bound creatures to win that sign back for humanity.' },
+        { title: (A.beast || {}).name || 'The Zodiac beast', face: 'vivi', text: 'Its Zodiac beast holds the middle lane. It fights only a creature facing it and never hits you, but until it falls that lane is blocked.' },
+        { title: 'Its sign power', face: 'vivi', text: A.first + ': ' + (A.power || ''), target: '.tb-name' },
+        { title: 'Health break and Ascension', face: 'vivi', text: 'The gold mark on its health bar is a break: damage past it is lost that turn. Once it breaks, the Archon ascends and gets 1 more Starlight every turn. Dawn comes at turn ' + ctx.s.maxTurns + '.', target: '.hpbar' },
+        { title: D.move || 'Its Decree', face: 'vivi', text: 'Its Decree fills like a Finisher and fires the moment it is ready: ' + (D.text || ''), target: '.emeter' }
+      ].filter(Boolean));
+    }
     if (ctx.mode === 'rival' || ctx.mode === 'boss') return coachP(ctx.mode === 'boss' ? 'fight-boss' : 'fight-rival', [
       { title: ctx.mode === 'boss' ? 'Boss fight' : 'Friendly rival fight', face: ctx.s.e.leader, text: firstName(ctx.s.e.leader) + ' is your friend from the troupe. On stage she leads her own deck against yours. ' + (ctx.mode === 'boss' && ctx.exp && ctx.exp.boss ? (ctx.exp.boss.rematch ? 'This is a rematch; win it for Skyglass while you grow your Deck Power.' : 'Win to clear Stage ' + ctx.exp.boss.stage + ' of the Sky Circuit.') : '') },
       { title: 'How to win', face: ctx.s.e.leader, text: 'Each leader has 20 health. Bring hers to 0, or have more health than her at dawn (turn 8). A tie at dawn goes to her.', target: '.tb-dawn' },
@@ -667,7 +689,8 @@
     const FN = SB.battle.FINISHERS || {};
     const S = [
       ['The goal', ['You lead a touring idol troupe of four friends: Vivi, Mizore, Nyx and Tomoe. You catch sky creatures, build a deck of 20 cards, and climb the Sky Circuit, the troupe\u2019s friendly tournament.', 'The girls are friends. In the Sky Circuit they also play rivals and bosses, so you fight decks led by your own friends.']],
-      ['The Sky Circuit and Deck Power', ['Each expedition ends with a boss fight. Win your first fight against a stage\u2019s boss to clear the stage: you get Skyglass and a trophy creature, and some stages unlock a new leader.', T + '. After that, Encore stages keep climbing.', 'Deck Power is the strength of your deck (shown on Home and on the Deck screen). The next stage opens only when your Deck Power reaches its number, so a boss never outclasses you. Until then, expeditions end with a rematch of the last boss you beat.', 'To raise Deck Power: catch creatures (each one replaces a weaker loaner card), merge two copies into a tier 2, two tier 2s into a tier 3, and put your best cards in your deck. Keep a mix of cheap and expensive cards: Deck Power counts cost 5 creatures the most, but a deck full of them plays nothing for the first four turns.', 'Each friend fights differently, so bosses have different health: Mizore heals, so she starts with less; a rematch starts with less health than the first fight.']],
+      ['The Sky Circuit and Deck Power', ['Each expedition ends with a boss fight. Win your first fight against a stage\u2019s boss to clear the stage: you get Skyglass and a trophy creature, and some stages unlock a new leader.', T + '. After that come the Archon Courts.', 'Deck Power is the strength of your deck (shown on Home and on the Deck screen). The next stage opens only when your Deck Power reaches its number, so a boss never outclasses you. Until then, expeditions end with a rematch of the last boss you beat.', 'To raise Deck Power: catch creatures (each one replaces a weaker loaner card), merge two copies into a tier 2, two tier 2s into a tier 3, and put your best cards in your deck. Keep a mix of cheap and expensive cards: Deck Power counts cost 5 creatures the most, but a deck full of them plays nothing for the first four turns.', 'Each friend fights differently, so bosses have different health: Mizore heals, so she starts with less; a rematch starts with less health than the first fight.']],
+      ['The Archons', ['After the Sky Circuit, the troupe faces the Archons, who rule the cosmos through the zodiac. There are twelve, one for each sign, in four courts: Fire, Earth, Air and Water. Each one you beat wins its sign back for humanity.', 'Every Archon fight has the same parts. Its Zodiac beast holds the middle lane: it fights only a creature facing it and never hits you. The Archon\u2019s health has a gold break mark: damage past it is lost that turn, and once it breaks the Archon ascends and gets 1 more Starlight every turn. Its Decree fills like a Finisher and fires the moment it is ready. Dawn comes at turn 10.', 'Each Archon also has one sign power, shown at the start of the fight and on its strip above the board. The live sky matters too: while the Sun is in its sign it has 10% more health, while the Sun stands opposite it has 10% less, and while the Moon is in its sign its Decree starts 4 charged.', 'Each Archon opens at its own Deck Power. For now the Fire Court (Aries, Leo, Sagittarius) and the first two of the Earth Court (Taurus, Virgo) are in the game; the rest are on their way.']],
       ['Leaders', ['Vivi leads from the start. Mizore unlocks when you clear Stage 1 or finish 3 expeditions, Nyx when you clear Stage 2, and Tomoe when you clear Stage 4. Tap a friend in the troupe on Home, or use the Deck screen, to switch.', Object.keys(FN).map(id => firstName(id) + ': ' + FN[id].move + ', ' + FN[id].text).join(' ')]],
       ['Today\u2019s sky', ['The real Sun, Moon and planets are computed on your phone for today\u2019s date. The first box on the sky card says what they do: which creatures roam more, which element costs 1 less Starlight, and what the weather boosts.', 'Season signs follow the calendar; Star signs are the real constellations, 13 with Ophiuchus. The gap between them is the Drift. For more on this, look up tropical vs. sidereal zodiac.', 'Sky events such as full moons, eclipses and meteor showers change fights on their day. Today\u2019s sky effects lists every effect with its number.']],
       ['Live weather', ['Tap Use my location or search your city on Home. Clear or hot: fire +1 power. Clouds or fog: earth +1. Rain or snow: water +1. Wind or storm: air +1. Calm: both sides start with 1 extra card.']],
@@ -1334,7 +1357,7 @@
       pf.dataset.target = 'leader';
       left.appendChild(pf);
       const info = h('div', 'tb-info');
-      info.appendChild(fit((SB.HEROINES[ctx.s.e.leader] || {}).name || ctx.s.e.leader, { max: 12, min: 12, lines: 1, cls: 'tb-name', short: ((SB.HEROINES[ctx.s.e.leader] || {}).name || '').split(' ')[0] }));
+      info.appendChild(fit(heroLike(ctx.s.e.leader).name || ctx.s.e.leader, { max: 12, min: 12, lines: 1, cls: 'tb-name', short: firstName(ctx.s.e.leader) }));
       info.appendChild(h('div', 'hpbar', '<i></i><b class="hpnum"></b>'));
       left.appendChild(info);
       ctx.els.eFace = pf;
@@ -1365,6 +1388,9 @@
     dawnEl.classList.toggle('warn', left <= 3 && !ctx.tutorial);
     if (s.e.leader) {
       const bar = t.querySelector('.hpbar'); const pct = Math.max(0, Math.min(1, s.e.hp / (s.e.maxHp || 20)));
+      // an Archon's health breaks: a tick on the bar for each break still ahead
+      bar.querySelectorAll('.hpbreak').forEach(x => x.remove());
+      if (s.arch) s.arch.breaks.slice(s.arch.phase).forEach(f => { const k = h('s', 'hpbreak'); k.style.left = (f * 100) + '%'; bar.appendChild(k); });
       bar.querySelector('i').style.width = (pct * 100) + '%'; bar.querySelector('.hpnum').textContent = Math.max(0, s.e.hp);
       const em = t.querySelector('.emeter i'); if (em) em.style.width = Math.min(100, (s.e.finisher || 0) * 10) + '%';
     } else {
@@ -1441,7 +1467,8 @@
         } else {
           sl.appendChild(h('div', 'slot-empty', '<span>' + (side === 'e' ? '' : '') + '</span>'));
         }
-        if (side === 'e' && s.e.planned && s.e.planned[i]) {
+        // Pisces hides its plays: no card backs
+        if (side === 'e' && s.e.planned && s.e.planned[i] && !(s.arch && s.arch.sign === 'pisces')) {
           const b = h('div', 'back' + (u ? ' small' : ''), tryf('cardBack', () => SB.art.cardBack()) || '');
           sl.appendChild(b);
         }
@@ -1457,6 +1484,8 @@
           }
         }
         if (side === 'e' && bindLanes.indexOf(i) >= 0 && ctx.sel === 'bind') sl.classList.add('target');
+        // Capricorn seals one of your lanes each turn
+        if (side === 'p' && s.arch && s.arch.sign === 'capricorn' && s.arch.sealed === i && !s.over) { sl.classList.add('sealed'); const sg = h('div', 'seal-mark'); sg.appendChild(fit('Sealed', { max: 13, min: 12, lines: 1 })); sl.appendChild(sg); }
       }
     });
     markTargets(ctx);
@@ -2044,8 +2073,9 @@
       }
       case 'finisher': {
         const band = e.side === 'p' ? ctx.els.lower : ctx.els.top;
-        const hero = SB.HEROINES[e.leader] || {};
+        const hero = heroLike(e.leader);
         sfx('cutin');
+        if (isArch(e.leader)) flashMid(ctx, (e.move || hero.move) + ': ' + ((SB.battle.FINISHERS[e.leader] || {}).text || ''), 'foe');
         const p = tryf('cutIn', () => SB.fx.cutIn(band, e.leader, e.move || hero.move, hero.element), null);
         await Promise.race([Promise.resolve(p), wait(SB.ms('cutIn') + 400)]);
         return;
@@ -2158,12 +2188,25 @@
         await wait(ms('bind'));
         return;
       }
+      case 'archPhase': {
+        renderTop(ctx);
+        shake(ctx.els.top, 6); sfx('edge');
+        tryf('burst', () => burst(ctx.els.top, 'win'));
+        flashMid(ctx, e.ascend ? 'Health broken! ' + firstName(s.e.leader) + ' ascends: +1 Starlight every turn' : 'Health broken! The rest of that damage is lost', 'danger big');
+        await wait(SB.ms('banner') * 0.7);
+        return;
+      }
+      case 'archBeast': flashMid(ctx, ((SB.archons.get(s.e.leader) || {}).beast || {}).name + ' falls! The middle lane is open', 'gold big'); sfx('shatter'); await wait(SB.ms('banner') / 2); return;
+      case 'archSeal': { renderLanes(ctx); flashMid(ctx, 'Lane ' + (e.lane + 1) + ' is sealed this turn', 'foe'); return; }
+      case 'archAbsorb': { num(leaderEl(ctx, 'e'), e.amount + ' ignored', SB.COLORS.moss); await wait(ms('between')); return; }
+      case 'archCopy': flashMid(ctx, firstName(s.e.leader) + ' copies your ' + def(e.cardId).name, 'foe'); await wait(ms('between')); return;
+      case 'archSink': flashMid(ctx, 'Your ' + def(e.cardId).name + ' sinks back into your deck', 'foe'); renderHand(ctx); await wait(ms('between')); return;
       case 'finisherReady': {
         if (e.side === 'p') { ctx.els.face.classList.add('ready'); sfx('bindReady'); }
         return;
       }
-      case 'win': sfx('win'); burst(ctx.els.mid, 'win'); tryf('heroLine', () => { setHeroLine(ctx, 'p', WIN_LINES[ctx.s.p.leader] || 'We did it!', 'win'); setHeroLine(ctx, 'e', 'Not bad. Not bad at all.', 'hurt'); }); flashMid(ctx, ctx.wild ? 'Clear! The wild ones are yours' : 'Victory!', 'gold big'); await wait(SB.ms('banner') / 2); return;
-      case 'loss': sfx('loss'); tryf('heroLine', () => { setHeroLine(ctx, 'p', 'Ugh... I\u2019ll get you next time.', 'hurt'); setHeroLine(ctx, 'e', 'The sky picked a side tonight.', 'win'); }); flashMid(ctx, 'Your leader fell', 'danger big'); await wait(SB.ms('banner') / 2); return;
+      case 'win': sfx('win'); burst(ctx.els.mid, 'win'); tryf('heroLine', () => { setHeroLine(ctx, 'p', WIN_LINES[ctx.s.p.leader] || 'We did it!', 'win'); setHeroLine(ctx, 'e', isArch(ctx.s.e.leader) ? SB.foeInfo(ctx.s.e.leader).lines[2] : 'Not bad. Not bad at all.', 'hurt'); }); flashMid(ctx, ctx.wild ? 'Clear! The wild ones are yours' : isArch(ctx.s.e.leader) ? 'Archon defeated! ' + SB.foeInfo(ctx.s.e.leader).role + ' shaken' : 'Victory!', 'gold big'); await wait(SB.ms('banner') / 2); return;
+      case 'loss': sfx('loss'); tryf('heroLine', () => { setHeroLine(ctx, 'p', 'Ugh... I\u2019ll get you next time.', 'hurt'); setHeroLine(ctx, 'e', isArch(ctx.s.e.leader) ? SB.foeInfo(ctx.s.e.leader).lines[1] : 'The sky picked a side tonight.', 'win'); }); flashMid(ctx, 'Your leader fell', 'danger big'); await wait(SB.ms('banner') / 2); return;
       case 'flee': sfx('flee'); flashMid(ctx, 'Dawn: the rest fled', 'dim big'); await wait(SB.ms('banner') / 2); return;
       default: return;
     }
@@ -2392,7 +2435,7 @@
         st.ladder.cleared = B.stage;
         clear = { stage: B.stage, place: L.place, foe: B.leader, skyglass: L.skyglass, trophy: null };
         gain += L.skyglass | 0;
-        const lin = SB.LINEAGE_BY_ELEMENT[(SB.HEROINES[B.leader] || {}).element];
+        const lin = SB.LINEAGE_BY_ELEMENT[heroLike(B.leader).element];
         const tdef = tryf('trophy', () => SB.cards.list(c => c.kind === 'creature' && c.lineage === lin && c.tier === L.trophyTier)[0], null);
         if (tdef) {
           const inst = tryf('makeInstance', () => SB.cards.makeInstance(tdef.id, null, 'moon', {}), null);
@@ -2448,8 +2491,14 @@
     const box = h('div', 'panel sc2-box');
     const add = (t, cls, max) => box.appendChild(fit(t, { max: max || 15, min: 12, lines: 3, cls: cls || '' }));
     if (c) {
-      add('Stage ' + c.stage + ' cleared!', 'dela gold', 26);
-      add('You beat ' + firstName(c.foe) + ' at the ' + c.place + '. Friends off stage, rivals on it: she cheers you on to the next stage.');
+      if (isArch(c.foe)) {
+        const F = SB.foeInfo(c.foe);
+        add(F.name + ' defeated!', 'dela gold', 26);
+        add('You broke ' + F.first + '\u2019s hold on ' + ((SB.archons.get(c.foe) || {}).signName || '') + '. One more sign of the zodiac is back in human hands.');
+      } else {
+        add('Stage ' + c.stage + ' cleared!', 'dela gold', 26);
+        add('You beat ' + firstName(c.foe) + ' at the ' + c.place + '. Friends off stage, rivals on it: she cheers you on to the next stage.');
+      }
       add('What you won', 'gold dela-s', 15);
       add('+' + c.skyglass + ' Skyglass');
       if (c.trophy) { const d = def(c.trophy); add('Trophy creature: ' + d.name + ' (tier ' + d.tier + ', ' + (d.element || '') + '). It took a loaner\u2019s place in your deck, so your Deck Power went up.'); }
@@ -2460,7 +2509,9 @@
     const nx = circuitNow();
     if (nx) {
       add('What\u2019s next', 'gold dela-s', 15);
-      if (nx.next.ready) add('Stage ' + nx.next.stage + ': ' + firstName(nx.next.leader) + ' at the ' + nx.next.place + '. Your Deck Power ' + deckPower() + ' is enough, so your next expedition ends with her.');
+      if (isArch(nx.next.leader) && nx.next.locked) add(heroLike(nx.next.leader).name + ' is next, but hasn\u2019t reached the sky yet. Until it does, expeditions end with a rematch against ' + firstName(nx.leader) + '.');
+      else if (isArch(nx.next.leader)) add(heroLike(nx.next.leader).name + (nx.next.ready ? ' is next. Your Deck Power ' + deckPower() + ' is enough, so your next expedition ends with it.' : ' opens at Deck Power ' + nx.next.need + '. Yours is ' + deckPower() + '. Until then, expeditions end with a rematch against ' + firstName(nx.leader) + '.'));
+      else if (nx.next.ready) add('Stage ' + nx.next.stage + ': ' + firstName(nx.next.leader) + ' at the ' + nx.next.place + '. Your Deck Power ' + deckPower() + ' is enough, so your next expedition ends with her.');
       else add('Stage ' + nx.next.stage + ': ' + firstName(nx.next.leader) + ' at the ' + nx.next.place + ' opens at Deck Power ' + nx.next.need + '. Yours is ' + deckPower() + '. Until then, expeditions end with a rematch against ' + firstName(nx.leader) + '. Grow your Deck Power by catching creatures and merging copies into stronger tiers.');
     }
     sc.appendChild(box);
@@ -3117,7 +3168,7 @@
     tip(text) { const c = UI.battle; if (!c) return false; showTip(c, text, 0); return true; },
     tips: () => Object.values(TIPS).concat(Object.values(TUT)),
     vs(foe, mode, friend) { return versusIntro({ s: { e: { leader: foe }, p: { leader: SB.HEROINES[meta().leader] ? meta().leader : 'vivi' } }, mode: mode || 'rival', friend: !!friend }); },
-    cutIn(hero, side) { const c = UI.battle; if (!c) return null; const H = SB.HEROINES[hero] || {}; return SB.fx.cutIn(side === 'e' ? c.els.top : c.els.lower, hero, H.move, H.element); },
+    cutIn(hero, side) { const c = UI.battle; if (!c) return null; const H = heroLike(hero); return SB.fx.cutIn(side === 'e' ? c.els.top : c.els.lower, hero, H.move, H.element); },
     pick(type) { const exp = meta().current; const ch = SB.expedition.choices(exp); const n = ch.find(c => c.type === type) || ch[0]; if (n) pickNode(exp, n); return n; }
   };
 })(globalThis.SB = globalThis.SB || {});

@@ -74,6 +74,8 @@
     s.unlocked = Object.assign(d.unlocked, s.unlocked || {});
     s.seenTips = s.seenTips || {};
     s.ladder = Object.assign({ cleared: 0, wins: 0 }, s.ladder || {});
+    // v0.5.0 phase 2: ladder stages 5+ became the Archons; an older save that beat Encores keeps that count aside
+    if (!s.ladder.p2) { if ((s.ladder.cleared | 0) > 4) { s.ladder.encores = (s.ladder.cleared | 0) - 4; s.ladder.cleared = 4; } s.ladder.p2 = 1; }
     if (!Array.isArray(s.collection)) s.collection = [];
     if (!Array.isArray(s.tactics)) s.tactics = starterTactics();
     if (!Array.isArray(s.deck) || !s.deck.length) s.deck = starterDeck();

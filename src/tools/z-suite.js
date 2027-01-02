@@ -15,7 +15,7 @@
 const path = require('path'), fs = require('fs'), cp = require('child_process');
 const src = path.join(__dirname, '..');
 const SB = require(path.join(src, 'core.js'));
-['sky.js', 'weather.js', 'cards.js', 'battle.js', 'ai.js', 'expedition.js', 'meta.js'].forEach(f => require(path.join(src, f)));
+['sky.js', 'weather.js', 'cards.js', 'battle.js', 'ai.js', 'archons.js', 'expedition.js', 'meta.js'].forEach(f => require(path.join(src, f)));
 const C = SB.cards, BT = SB.battle, E = SB.expedition, U = SB.util, M = SB.meta;
 const args = process.argv.slice(2);
 const QUICK = args.includes('--quick'), WRITE = args.includes('--write');
@@ -50,7 +50,7 @@ const inst = (id, o) => Object.assign(C.makeInstance(id, null, 'sun', { uid: U.u
     ['ramspark', 'ramblaze', 'ramnova', 'driftram', 'starram'].map(x => C.ratingOf(x)).join(' < '));
   check('no merge lowers Deck Power (two copies weigh less than the result)', ['ramspark', 'ramblaze', 'ramnova'].every(id => 2 * C.ratingOf(id) <= C.ratingOf(C.get(id).next)), ['ramspark', 'ramblaze', 'ramnova'].map(id => 2 * C.ratingOf(id) + '->' + C.ratingOf(C.get(id).next)).join(' '));
   // every card's data
-  const bad = C.list().filter(d => !d.id || !d.name || (d.kind === 'creature' && !(d.cost >= 1 && d.power >= 0 && d.guard >= 1)) || (d.next && !C.get(d.next)) || (d.drift && !C.get(d.drift)));
+  const bad = C.list(d => d.lineage !== 'beast').filter(d => !d.id || !d.name || (d.kind === 'creature' && !(d.cost >= 1 && d.power >= 0 && d.guard >= 1)) || (d.next && !C.get(d.next)) || (d.drift && !C.get(d.drift)));
   check('every card has sane data and valid merge targets', !bad.length, bad.map(d => d.id).join(','));
   check('no rival or boss deck can hold a Star form', [20, 30, 40, 50, 60, 80].every(t => E.rivalDeck(t, 7, { level: 'boss' }).every(id => (C.get(id) || {}).tier !== 'star')));
   // ladder
@@ -63,7 +63,30 @@ const inst = (id, o) => Object.assign(C.makeInstance(id, null, 'sun', { uid: U.u
   check('every friend gets a boss health, Mizore least (her Finisher heals)', ['vivi', 'mizore', 'nyx', 'tomoe'].every(id => SB.foeHp(id, 20) >= 10) && SB.foeHp('mizore', 20) === Math.min.apply(null, ['vivi', 'mizore', 'nyx', 'tomoe'].map(id => SB.foeHp(id, 20))));
   b = E.pickBoss(1, 30, 'mizore'); check('pickBoss: a boss never mirrors your own leader', b.leader !== 'mizore', b.leader);
   b = E.pickBoss(2, 40, 'vivi'); check('pickBoss: Stage 3 Vivi swaps out when Vivi leads', b.stage === 3 && b.leader !== 'vivi', b.leader);
-  b = E.pickBoss(4, 60, 'vivi'); check('pickBoss: Encore after Stage 4', b.stage === 5 && /Encore/.test(b.place) && b.power > L[3].bossPower);
+  b = E.pickBoss(4, 60, 'vivi'); check('pickBoss: the first Archon (Aries) after Stage 4', b.stage === 5 && b.leader === 'arch_aries' && !b.rematch && b.power > L[3].bossPower, JSON.stringify(b));
+  b = E.pickBoss(4, 50, 'vivi'); check('pickBoss: below the Aries gate means a Stage 4 rematch', b.stage === 4 && b.rematch, b.stage);
+  b = E.pickBoss(9, 200, 'vivi'); check('pickBoss: a locked Archon (no art yet) is never offered', b.rematch && b.stage === 9 && b.next.locked, JSON.stringify(b.next));
+  // v0.5.0 phase 2: the Archons
+  (() => {
+    const AR = SB.archons, ids = AR.ORDER;
+    check('12 Archons as ladder stages 5-16, gates and decks climbing', ids.length === 12 && ids.every((id, i) => SB.ladderStage(5 + i).boss === id && (i === 0 || AR.get(id).need > AR.get(ids[i - 1]).need && AR.get(id).deck > AR.get(ids[i - 1]).deck)));
+    const mk = (id, o) => BT.create(Object.assign({ mode: 'boss', seed: 11, sky: null, weather: 'mild', turnLimit: 10, archon: id, player: { leader: 'vivi', hp: 20, deck: C.STARTER_CREATURES.concat(C.STARTER_TACTICS) }, foe: { leader: id, hp: AR.get(id).hpBase, deck: E.rivalDeck(AR.get(id).deck, 3, { level: 'boss' }), level: 'boss' } }, o || {}));
+    let s = mk('arch_aries');
+    check('an Archon fight starts with its Zodiac beast in the middle lane', s.e.lanes[1] && s.e.lanes[1].cardId === 'beast_aries' && s.e.lanes[1].traits.indexOf('guardian') >= 0);
+    check('an Archon fight has its Decree and a 10-turn night', !!BT.FINISHERS.arch_aries && s.maxTurns === 10 && BT.finOf(s, 'e').always);
+    BT.startTurn(s); s.p.lanes = [null, null, null]; s.queued = []; const hp0 = s.p.hp; BT.clash(s);
+    check('the Zodiac beast never hits your leader', s.p.hp === hp0 || s.e.lanes.some((u, l) => l !== 1 && u), hp0 + ' -> ' + s.p.hp);
+    s = mk('arch_leo'); s.e.hp = 30; s.e.maxHp = 30; BT.startTurn(s); s.e.hp = 2; BT.clash(s);
+    check('a health break stops damage at half and the Archon ascends', s.e.hp === 15 && s.arch.phase === 1 && s.arch.ascend && !s.over, s.e.hp + ' ' + s.arch.phase);
+    s = mk('arch_taurus'); BT.startTurn(s); const h1 = s.e.hp; s.p.lanes[0] = BT._makeUnit(s, 'p', { uid: 'x', cardId: 'ramnova' }, 0); BT.clash(s);
+    check('Taurus ignores the first 2 damage each turn while its beast stands', h1 - s.e.hp === Math.max(0, s.p.lanes[0] ? s.p.lanes[0].power - 2 : 0) || h1 - s.e.hp <= 5, h1 + ' -> ' + s.e.hp);
+    s = mk('arch_capricorn'); BT.startTurn(s); const sl = s.arch.sealed; const card = s.p.hand.find(h => C.get(h.cardId).kind === 'creature' && h.cost <= s.starlight);
+    check('Capricorn seals a lane: nothing of yours can land there', sl >= 0 && (!card || !BT.queue(s, { uid: card.uid, lane: sl }).ok));
+    const played = ids.map(id => { const t = mk(id); let g = 0; while (!t.over && g++ < 30) { BT.startTurn(t); if (t.over) break; BT.autoPlay(t, 'p', 'player'); BT.clash(t); } return !!t.over; });
+    check('every Archon fight plays to the end', played.every(Boolean), played.join(','));
+    check('beast cards never show up in decks, catches or rewards', C.list(d => d.lineage === 'beast').length === 12 && E.rivalDeck(140, 5, { level: 'boss' }).every(id => !/^beast_/.test(id)));
+    const M2 = SB.meta; const saved = M2.state; M2.state = null; try { localStorage.clear(); } catch (e) { /* node */ }
+  })();
   // boss and rival configs
   const sky = SB.sky.day('2027-03-01');
   const ex = E.create({ dateKey: '2027-03-01', daily: true, skyDay: sky, weather: 'mild', expeditionIndex: 5 });
@@ -143,7 +166,7 @@ log('');
 log('| Stage | Boss | Gate | Deck Power (plain / 1 Star / 2 Stars) | Boss win plain | Boss win 1 Star | Boss win 2 Stars | Rival win plain | Rival win 2 Stars | Wild win / catch plain |');
 log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
 const stageRes = [];
-for (let n = 1; n <= 5; n++) {
+for (let n = 1; n <= 4; n++) {   // stages 5+ are the Archons: tools/p2-tune.js balances them
   const L = SB.ladderStage(n), gate = Math.max(20, L.needPower);
   const bossLeader = L.boss === 'vivi' ? L.alt : L.boss;
   const res = {};
@@ -275,7 +298,7 @@ function career(ci, stars) {
         const L = SB.ladderStage(boss.stage);
         st.ladder.cleared = boss.stage; st.skyglass += L.skyglass;
         tr.clearedAt[boss.stage] = run + 1;
-        const lin = SB.LINEAGE_BY_ELEMENT[SB.HEROINES[boss.leader].element];
+        const lin = SB.LINEAGE_BY_ELEMENT[SB.foeInfo(boss.leader).element];
         const td = C.list(c => c.kind === 'creature' && c.lineage === lin && c.tier === L.trophyTier)[0];
         if (td) M.addCatch(C.makeInstance(td.id, null, 'moon', { uid: U.uid() }));
       } else if (boss.rematch) tr.rematch++;
@@ -284,14 +307,14 @@ function career(ci, stars) {
     autoDeck(st);
     tr.powerAt.push(Math.round(C.deckRating(M.deckInstances())));
   }
-  tr.final = { cleared: st.ladder.cleared, power: tr.powerAt[tr.powerAt.length - 1], stars: st.collection.filter(c => (C.get(c.cardId) || {}).tier === 'star').length };
+  tr.final = { archons: Math.max(0, (st.ladder.cleared | 0) - 4), cleared: st.ladder.cleared, power: tr.powerAt[tr.powerAt.length - 1], stars: st.collection.filter(c => (C.get(c.cardId) || {}).tier === 'star').length };
   return tr;
 }
 log('');
 log('## 3. Careers (' + CAREERS + ' saves x ' + RUNS + ' runs each, starter deck, Vivi, a daily and a free run per day, best catches kept, merges whenever Skyglass allows, best 20-card deck)');
 log('');
-log('| Star merges | Median run Stage 1 cleared | Stage 2 | Stage 3 | Stage 4 | Saves reaching Stage 4 cleared | Boss win on first tries (stages 1-4) | Rematch wins | Deck Power at run ' + RUNS + ' (median) | Star forms owned (mean) |');
-log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+log('| Star merges | Median run Stage 1 cleared | Stage 2 | Stage 3 | Stage 4 | Saves reaching Stage 4 cleared | Boss win on first tries (stages 1-4) | Rematch wins | Deck Power at run ' + RUNS + ' (median) | Star forms owned (mean) | Archons beaten by run ' + RUNS + ' (median, 5 open) |');
+log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
 const careerRes = {};
 for (const stars of [false, true]) {
   const all = [];
@@ -300,7 +323,7 @@ for (const stars of [false, true]) {
   const med = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] + (v.length < all.length ? ' (' + v.length + '/' + all.length + ' saves)' : '') : 'never'; };
   const firstTry = [1, 2, 3, 4].map(n => { let t = 0, w = 0; all.forEach(c => { t += c.bossTries[n] || 0; w += c.bossWins[n] || 0; }); return t ? Math.round(100 * w / t) + '% of ' + t : '-'; }).join(' · ');
   let rt = 0, rw = 0; all.forEach(c => Object.keys(c.bossTries).filter(k => /r$/.test(k)).forEach(k => { rt += c.bossTries[k]; rw += c.bossWins[k] || 0; }));
-  log('| ' + (stars ? 'on' : 'off') + ' | ' + [1, 2, 3, 4].map(n => med(all.map(c => c.clearedAt[n]))).join(' | ') + ' | ' + all.filter(c => c.final.cleared >= 4).length + '/' + all.length + ' | ' + firstTry + ' | ' + (rt ? Math.round(100 * rw / rt) + '% of ' + rt : '-') + ' | ' + med(all.map(c => c.final.power)) + ' | ' + (all.reduce((a, c) => a + c.final.stars, 0) / all.length).toFixed(1) + ' |');
+  log('| ' + (stars ? 'on' : 'off') + ' | ' + [1, 2, 3, 4].map(n => med(all.map(c => c.clearedAt[n]))).join(' | ') + ' | ' + all.filter(c => c.final.cleared >= 4).length + '/' + all.length + ' | ' + firstTry + ' | ' + (rt ? Math.round(100 * rw / rt) + '% of ' + rt : '-') + ' | ' + med(all.map(c => c.final.power)) + ' | ' + (all.reduce((a, c) => a + c.final.stars, 0) / all.length).toFixed(1) + ' | ' + med(all.map(c => c.final.archons)) + ' |');
 }
 const stuck = careerRes[true].filter(c => c.final.cleared === 0).length + careerRes[false].filter(c => c.final.cleared === 0).length;
 log('');

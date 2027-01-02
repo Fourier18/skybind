@@ -1,6 +1,6 @@
 // Agent G Node tests: weather mapping/parsing, deck codes. Run: NODE_PATH=/home/user/sbwork/node_modules node tools/g-node.js
 const path = require('path'); const src = path.join(__dirname, '..');
-['core.js', 'sky.js', 'weather.js', 'cards.js', 'battle.js', 'ai.js', 'expedition.js', 'meta.js'].forEach(f => require(path.join(src, f)));
+['core.js', 'sky.js', 'weather.js', 'cards.js', 'battle.js', 'ai.js', 'archons.js', 'expedition.js', 'meta.js'].forEach(f => require(path.join(src, f)));
 const SB = globalThis.SB; let pass = 0, fail = 0;
 function check(name, ok, info) { if (ok) pass++; else fail++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  | ' + info : '')); }
 const W = SB.weather;

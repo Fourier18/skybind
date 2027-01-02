@@ -398,8 +398,10 @@
           foeHp = SB.foeHp(foeLeader, SB.RIVAL_HP || 17);
         }
       }
+      // phase 2 (v0.5.0): an Archon boss brings its own rules (archons.js) and a 10-turn night
+      const archon = boss && SB.archons && SB.archons.is(foeLeader) ? foeLeader : undefined;
       return Object.assign(common, {
-        mode: boss ? 'boss' : 'rival', turnLimit: 8,
+        mode: boss ? 'boss' : 'rival', turnLimit: archon ? 10 : 8, archon: archon,
         foe: { leader: foeLeader, hp: foeHp, deck: rivalDeck(target, U.hash(exp.seed + ':' + node.id + ':deck'), { level: boss ? 'boss' : 'rival' }), level: boss ? 'boss' : 'rival', rating: target },
         binds: 0
       });
@@ -412,12 +414,12 @@
   function pickBoss(cleared, power, playerLeader) {
     cleared = cleared | 0;
     const next = SB.ladderStage(cleared + 1);
-    const ready = power >= next.needPower;
+    const ready = power >= next.needPower && !next.locked;   // a locked Archon (no art yet) is never offered
     const st = ready || cleared === 0 ? next : SB.ladderStage(cleared);
     const leader = st.boss === playerLeader ? st.alt : st.boss;
     const rematch = !(ready || cleared === 0);
     return { stage: st.stage, place: st.place, leader: leader, power: st.bossPower, hp: Math.round(SB.foeHp(leader, st.bossHp) * (rematch ? 0.8 : 1)), need: st.needPower,
-      rematch: !(ready || cleared === 0), next: { stage: next.stage, place: next.place, leader: next.boss === playerLeader ? next.alt : next.boss, need: next.needPower, ready: ready } };
+      rematch: !(ready || cleared === 0), next: { stage: next.stage, place: next.place, leader: next.boss === playerLeader ? next.alt : next.boss, need: next.needPower, ready: ready, locked: !!next.locked } };
   }
 
   function shrineOptions(exp, node) {

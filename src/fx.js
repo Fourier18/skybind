@@ -413,7 +413,7 @@
     const ov = document.createElement('div');
     ov.className = 'sb-cutin' + (flip ? ' flip' : '');
     ov.style.setProperty('--ci', col);
-    const hero = (SB.HEROINES && SB.HEROINES[heroId]) || { name: '' };
+    const hero = (SB.foeInfo && /^arch_/.test(heroId || '') ? SB.foeInfo(heroId) : null) || (SB.HEROINES && SB.HEROINES[heroId]) || { name: '' };
     // a drawn wide shot of this moment (finisher by default, or opts.shot such as 'vivi-bind') fills the whole band
     const wide = SB.art && SB.art.shot ? SB.art.shot(opts.shot || (heroId + '-finisher')) : null;
     if (wide) ov.classList.add('wide');

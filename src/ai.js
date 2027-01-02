@@ -25,6 +25,11 @@
     if (q.some(a => a.kind === 'finisher')) return null;
     const op = s[other(side)];
     const wild = !op.leader;
+    if (F.always) {   // an Archon's Decree: fired as soon as it is ready
+      if (F.target !== 'enemyCreature') return { kind: 'finisher' };
+      let best = -1, bv = -1; op.lanes.forEach((u, l) => { if (u && u.power * 2 + u.guard > bv) { bv = u.power * 2 + u.guard; best = l; } });
+      return best >= 0 ? { kind: 'finisher', target: { side: other(side), lane: best } } : null;
+    }
     const shatterable = (dmg) => op.lanes.map((u, l) => (u && u.guard - Math.max(0, dmg - B().reduction(u)) <= 0) ? l : -1).filter(l => l >= 0);
     if (F.allDmg) {
       const n = shatterable(F.allDmg).length;

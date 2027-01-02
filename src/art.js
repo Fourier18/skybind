@@ -621,22 +621,31 @@
     tomoe: ['#2FE08A', '#FFD54A']
   };
   const HERO_IDS = (SB.HERO_ORDER || ['vivi', 'mizore', 'nyx', 'tomoe']).filter(id => HERO_COL[id]);
-  const heroName = id => ((SB.HEROINES && SB.HEROINES[id]) || {}).name || id;
-  function heroImage(id) { const m = SB.HERO_IMG || {}; return m[id] || null; }
-  function heroCrop(id) { return HERO_CROP[id] || HERO_CROP.vivi; }
+  // v0.5.0 phase 2: the Archons. Their art is one full figure each (Canva, assets/shots/arch_<sign>.png); these are
+  // the mask centres in % of the image, as for the heroines. Colours by court.
+  const ARCH_CROP = {
+    arch_aries: { fx: 50, fy: 11, fw: 11 }, arch_leo: { fx: 52, fy: 15, fw: 14 }, arch_sagittarius: { fx: 46, fy: 14, fw: 10 },
+    arch_taurus: { fx: 50, fy: 13, fw: 12 }, arch_virgo: { fx: 50, fy: 12, fw: 9 }
+  };
+  const COURT_COL = { fire: ['#FF4A2E', '#FFD23F'], earth: ['#2FE07A', '#FFD54A'], air: ['#22E6FF', '#EAF6FF'], water: ['#2F8CFF', '#D9D2FF'] };
+  const isArch = id => /^arch_/.test(String(id || ''));
+  function archCol(id) { const A = SB.archons && SB.archons.get(id); return (COURT_COL[A ? A.court : 'fire'] || COURT_COL.fire).slice(); }
+  const heroName = id => isArch(id) ? ((SB.archons && SB.archons.get(id)) || {}).name || id : ((SB.HEROINES && SB.HEROINES[id]) || {}).name || id;
+  function heroImage(id) { const m = SB.HERO_IMG || {}; return m[id] || (isArch(id) ? shot(id) : null); }
+  function heroCrop(id) { return HERO_CROP[id] || ARCH_CROP[id] || (isArch(id) ? { fx: 50, fy: 12, fw: 11 } : HERO_CROP.vivi); }
   // Derived shots (SB.SHOT_IMG, from the Gemini art built on the four references): '<id>-<shot>'.
   function shot(name) { const S = (typeof SB !== 'undefined' && SB.SHOT_IMG) || {}; return S[name] || null; }
   const FACE_OF = { idle: 'neutral', win: 'happy', cut: 'determined', hurt: 'surprised' };
   const POSE_OF = { win: 'win', hurt: 'hurt', versus: 'versus', booth: 'booth', reading: 'reading' };
   function portraitHTML(id, mood, crop) {
-    if (!HERO_COL[id]) id = 'vivi';
+    if (!HERO_COL[id] && !isArch(id)) id = 'vivi';
     mood = /^(idle|cut|hurt|win|versus|booth|reading)$/.test(mood) ? mood : 'idle';
     crop = /^(full|tall|bust|face)$/.test(crop) ? crop : 'bust';
-    const img = heroImage(id), cr = heroCrop(id), col = HERO_COL[id];
+    const img = heroImage(id), cr = heroCrop(id), col = HERO_COL[id] || archCol(id);
     const vars = '--hc:' + col[0] + ';--ha:' + col[1] + ';--x:' + cr.fx + '%;--y:' + cr.fy + '%';
     let inner = '';
     // a drawn expression or pose for this moment, when one exists: it replaces the crop of the reference
-    const sh = crop === 'face' ? shot(id + '-face-' + (FACE_OF[mood] || 'neutral')) : (POSE_OF[mood] ? shot(id + '-' + POSE_OF[mood]) : null);
+    const sh = isArch(id) ? null : crop === 'face' ? shot(id + '-face-' + (FACE_OF[mood] || 'neutral')) : (POSE_OF[mood] ? shot(id + '-' + POSE_OF[mood]) : null);
     if (sh) {
       const pos = crop === 'face' ? '50% 42%' : crop === 'bust' ? '50% 8%' : crop === 'tall' ? '50% 0%' : '50% 30%';
       inner = '<img class="hp-img hp-shot" src="' + sh + '" alt="" draggable="false" decoding="async" style="object-fit:cover;object-position:' + pos + '">';
@@ -972,7 +981,7 @@
     portraitURI(heroId) { return heroImage(heroId); },
     drawPortrait,
     hasPortrait(heroId) { return !!heroImage(heroId); },
-    heroColor(heroId) { return (HERO_COL[heroId] || HERO_COL.vivi).slice(); },
+    heroColor(heroId) { return isArch(heroId) ? archCol(heroId) : (HERO_COL[heroId] || HERO_COL.vivi).slice(); },
     heroIds: HERO_IDS,
     HERO_CROP,
     cardBack() { return uniq(backTpl()); },

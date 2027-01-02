@@ -105,6 +105,7 @@
           cardsPlayed: sum.cardsPlayed || [], bound: (sum.bound || []).map(b => (b && b.cardId) || b),
           sky: sky ? { date: sky.date, moonStar: sky.moon && sky.moon.star, moonSeason: sky.moon && sky.moon.season, lit: sky.moon && sky.moon.lit, retro: sky.retro } : null,
           weather: s.weather || null,
+          archon: sum.archon || null,   // v0.5.0: phase reached, damage lost at breaks, turn its beast fell
           weatherSource: (function () { try { return s.weather ? SB.weather.get(SB.meta.today()).source : null; } catch (e) { return null; } })()
         }, extra || {}));
       } catch (e) { return null; }

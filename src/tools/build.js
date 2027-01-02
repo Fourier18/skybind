@@ -2,7 +2,7 @@
 // Owned by the integrator. Missing modules are skipped with a warning so partial builds still run.
 const fs = require('fs'), path = require('path');
 const src = path.resolve(__dirname, '..');
-const order = ['vendor/astronomy.browser.min.js', 'core.js', 'sky.js', 'weather.js', 'cards.js', 'battle.js', 'ai.js', 'expedition.js',
+const order = ['vendor/astronomy.browser.min.js', 'core.js', 'sky.js', 'weather.js', 'cards.js', 'battle.js', 'ai.js', 'archons.js', 'expedition.js',
   'art.js', 'fx.js', 'audio.js', 'meta.js', 'log.js', 'ui.js', 'main.js'];
 const cssFiles = ['styles.css', 'art.css'];
 const read = f => { const p = path.join(src, f); if (!fs.existsSync(p)) { console.warn('missing', f); return ''; } return fs.readFileSync(p, 'utf8'); };

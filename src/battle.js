@@ -30,6 +30,10 @@
   };
   function finOf(s, side) { const L = s[side] && s[side].leader; return (side === 'e' && (s.mode === 'boss' || s.mode === 'rival') && FOE_FINISHERS[L]) || FINISHERS[L]; }
   function def(id) { return SB.cards.get(id); }
+  // phase 2 (v0.5.0): an Archon fight's rules live in archons.js; every hook is a no-op outside Archon fights
+  function archRule(s, hook, a, b, c) { return s.arch && SB.archons ? SB.archons.rule(s, hook, a, b, c) : undefined; }
+  function sealedFor(s, side, lane) { return side === 'p' && !!s.arch && !!archRule(s, 'sealed', lane); }
+  function guardianAt(S, lane) { const u = S.lanes[lane]; return !!(u && u.traits.indexOf('guardian') >= 0); }
   function other(side) { return side === 'p' ? 'e' : 'p'; }
 
   // ---- RNG kept in the state (same algorithm as SB.util.rng) ----
@@ -102,7 +106,7 @@
     const out = [];
     if (!fx) return out;
     if (fx.gentle && side === 'e') return out;   // first expedition: the sky's power boosts help your side only
-    if (fx.favour && element === fx.favour) out.push({ key: 'weather', name: weatherName(fx.weatherKind), n: WEATHER_POWER });
+    if (fx.favour && element === fx.favour && !(side === 'p' && fx.noFavourP)) out.push({ key: 'weather', name: weatherName(fx.weatherKind), n: WEATHER_POWER });
     if (fx.full && (element === 'moon' || moonlit)) out.push({ key: fx.fullLv >= 2 ? 'supermoon' : 'fullmoon', name: fx.fullLv >= 2 ? 'Supermoon' : 'Full Moon', n: TF('moonlit') * (fx.fullLv >= 2 ? 2 : 1) });
     if (fx.newMoon && mode === 'wild' && side === 'e') out.push({ key: 'newmoon', name: fx.newLv >= 2 ? 'Super new Moon' : 'New Moon', n: 1 });
     if (fx.power && fx.power[element]) {
@@ -179,7 +183,7 @@
     let sk = 0;
     parts.forEach(x => { sk += x.n; });
     u.skyP = sk; u.skyBy = parts.length ? parts : null;
-    return p + sk;
+    return p + sk + (u.archP || 0);   // archP: an Archon's sign power (Leo, Aquarius), see archons.js
   }
   function refreshPower(s, side, u) {
     u.fresh = u.landedTurn === s.turn;
@@ -201,6 +205,7 @@
     if (marks && marks.length && !entry.loaner && !(s.fx.gentle && side === 'e')) { const g = SB.cards.MARK_GUARD || 1; u.guard += g; u.maxGuard += g; u.minG = u.guard; u.marked = true; u.markKinds = (entry.markKinds || (entry.inst && entry.inst.markKinds) || []).slice(); }
     // super new moon: Darkmoon forms also +1 guard
     if (side === 'e' && s.mode === 'wild' && s.fx.darkGuard && !s.fx.gentle) { u.guard += s.fx.darkGuard; u.maxGuard += s.fx.darkGuard; u.minG = u.guard; }
+    if (s.arch) archRule(s, 'unit', side, u);
     refreshPower(s, side, u);
     return u;
   }
@@ -289,7 +294,8 @@
       });
     }
     s.p.deckCount = s.p.deck.length; s.e.deckCount = s.e.deck.length;
-    s.banners = bannersFor(s);
+    if (cfg.archon && !wild && SB.archons) { SB.archons.setup(s, cfg); if (s.arch && s.arch.sign === 'aquarius') s.fx.noFavourP = true; }
+    s.banners = (s.arch ? SB.archons.bannersFor(s) : []).concat(bannersFor(s));
     return s;
   }
 
@@ -332,6 +338,7 @@
       const bottom = s.fx.mercury && (s.turn === 3 || (s.turn === 5 && s.fx.mercuryLv >= 2));
       sides.forEach(side => drawOne(s, side, ev, bottom));
     }
+    if (s.arch) archRule(s, 'turn', ev);
     // the opponent plans against the start-of-turn board
     s.e.planned = [false, false, false]; s.e.plannedPips = 0; s.e.plannedTactics = 0;
     if (s.e.leader && SB.ai && typeof SB.ai.plan === 'function') {
@@ -351,13 +358,13 @@
   function targetsFor(s, side, d) {
     const me = s[side], op = s[other(side)];
     const out = [];
-    if (d.kind === 'creature') { for (let l = 0; l < 3; l++) out.push({ side: side, lane: l }); return out; }
+    if (d.kind === 'creature') { for (let l = 0; l < 3; l++) { if (sealedFor(s, side, l) || (side === 'e' && guardianAt(me, l))) continue; out.push({ side: side, lane: l }); } return out; }
     const tg = tacticTarget(s, d);
     if (tg === 'enemyCreature') op.lanes.forEach((u, l) => { if (u) out.push({ side: other(side), lane: l }); });
     else if (tg === 'ownCreature') me.lanes.forEach((u, l) => { if (u) out.push({ side: side, lane: l }); });
     else if (tg === 'enemyLeader') { if (op.leader) out.push('leader'); }
     else if (tg === 'ownCreatureAndEmptyLane') {
-      const empty = [0, 1, 2].filter(l => !me.lanes[l]);
+      const empty = [0, 1, 2].filter(l => !me.lanes[l] && !sealedFor(s, side, l));
       if (empty.length) me.lanes.forEach((u, l) => { if (u) out.push({ side: side, lane: l, to: empty.slice() }); });
     } else out.push('none');
     return out;
@@ -400,6 +407,8 @@
       const lane = typeof a.lane === 'number' ? a.lane : (a.target && typeof a.target.lane === 'number' ? a.target.lane : -1);
       if (!(lane >= 0 && lane <= 2)) return { ok: false, reason: 'Pick a lane' };
       if (q.some(x => x.kind === 'creature' && x.lane === lane)) return { ok: false, reason: 'A card is already headed to that lane' };
+      if (sealedFor(s, side, lane)) return { ok: false, reason: 'That lane is sealed this turn' };
+      if (guardianAt(S, lane)) return { ok: false, reason: 'The Zodiac beast holds that lane' };
       item.lane = lane; item.target = { side: side, lane: lane };
     } else {
       const tg = tacticTarget(s, d);
@@ -416,6 +425,7 @@
         const to = typeof a.lane === 'number' ? a.lane : (t && typeof t.to === 'number' ? t.to : -1);
         if (!t || typeof t.lane !== 'number' || !S.lanes[t.lane]) return { ok: false, reason: 'Pick one of your creatures' };
         if (!(to >= 0 && to <= 2) || S.lanes[to]) return { ok: false, reason: 'Pick an empty lane' };
+        if (sealedFor(s, side, to)) return { ok: false, reason: 'That lane is sealed this turn' };
         if (q.some(x => (x.kind === 'creature' && x.lane === to) || (x.cardId === 'guststep' && x.lane === to))) return { ok: false, reason: 'That lane is taken this turn' };
         item.target = { side: side, lane: t.lane }; item.targetUid = S.lanes[t.lane].uid; item.lane = to;
       } else if (tg === 'enemyLeader') {
@@ -517,6 +527,7 @@
   function hurtLeader(s, side, amount, ev, srcSide, fromFinisher) {
     const S = s[side];
     if (!S.leader || amount <= 0) return 0;
+    if (side === 'e' && s.arch) { amount = archRule(s, 'leaderDmg', amount, ev); if (amount <= 0) return 0; }
     S.hp -= amount;
     if (s.tutorial && side === 'p' && S.hp < 1) S.hp = 1;
     if (!fromFinisher) { meter(s, side, amount); if (srcSide) meter(s, srcSide, amount); }
@@ -564,6 +575,7 @@
         if (pierce > 0) hurtLeader(s, os, pierce, ev, side, true);
       }
     }
+    if (F.guardAll) S.lanes.forEach((u, l) => { if (u) addGuard(s, side, l, F.guardAll, ev); });
     if (F.leaderDmg && op.leader) hurtLeader(s, os, F.leaderDmg, ev, side, true);
     if (F.heal) healLeader(s, side, F.heal, ev);
     if (F.draw) for (let i = 0; i < F.draw; i++) drawOne(s, side, ev, false);
@@ -723,7 +735,7 @@
       } else if (P && !E) {
         if (pCan && s.e.leader) { pending.e += P.power; skyHit(s, 'p', P, P.power); ev.push({ t: 'hit', from: { side: 'p', lane: l }, to: { side: 'e', leader: true }, amount: P.power, edge: false, pierce: 0 }); }
       } else if (E && !P) {
-        if (eCan && s.p.leader) { pending.p += E.power; skyHit(s, 'e', E, E.power); ev.push({ t: 'hit', from: { side: 'e', lane: l }, to: { side: 'p', leader: true }, amount: E.power, edge: false, pierce: 0 }); }
+        if (eCan && s.p.leader && !has(E, 'guardian')) { pending.p += E.power; skyHit(s, 'e', E, E.power); ev.push({ t: 'hit', from: { side: 'e', lane: l }, to: { side: 'p', leader: true }, amount: E.power, edge: false, pierce: 0 }); }
       }
     }
     // 5. end-of-clash traits
@@ -731,7 +743,7 @@
       const S = s[side], os = other(side);
       S.lanes.forEach((u, l) => {
         if (!u || u.guard <= 0) return;
-        if (has(u, 'tide') || has(u, 'deeptide')) {
+        if ((has(u, 'tide') || has(u, 'deeptide')) && !(s.arch && archRule(s, 'noHeal', side))) {
           const amt = has(u, 'deeptide') ? TF('deeptide') : TF('tide');
           const n = Math.min(amt, u.maxGuard - u.guard);
           ev.push({ t: 'trait', side: side, lane: l, trait: has(u, 'deeptide') ? 'deeptide' : 'tide' });
@@ -748,10 +760,13 @@
         }
       });
     });
+    // 5b. an Archon's end-of-clash power (Sagittarius, Scorpio, Libra, Cancer)
+    if (s.arch) archRule(s, 'clash', ev, hurtUnit, healLeader);
     // 6. shatter, then leader damage
     ['p', 'e'].forEach(side => { for (let l = 0; l < 3; l++) shatterNow(s, side, l, ev); });
     if (pending.e > 0) hurtLeader(s, 'e', pending.e, ev, 'p', false);
     if (pending.p > 0) hurtLeader(s, 'p', pending.p, ev, 'e', false);
+    if (s.arch) archRule(s, 'phase', ev);   // health breaks, the beast's fall, Ascension
     // bindable (wild): latched once a clash leaves it at or under half its max guard
     if (!s.e.leader) {
       s.e.lanes.forEach((u, l) => {
@@ -839,6 +854,7 @@
     c.bindable = s.bindable.slice(); c.bound = s.bound.slice(); c.log = [];
     c.stats = Object.assign({}, s.stats); c.stats.played = s.stats.played.slice(); c.stats.ePlayed = s.stats.ePlayed.slice();
     c.skyLog = null;   // simulations (ai, preview) don't record what the sky did
+    if (s.arch) c.arch = Object.assign({}, s.arch);
     return c;
   }
 
@@ -1016,7 +1032,8 @@
       result: s.over, turns: s.turn, hpLeft: s.p.hp, foeHpLeft: s.e.leader ? s.e.hp : null,
       damageDealt: s.stats.dealt, damageTaken: s.stats.taken, cardsPlayed: s.stats.played.slice(), bound: s.bound.slice(),
       shattered: s.stats.wildShattered, dawn: !!s.dawn, secondWinds: s.stats.secondWinds, mode: s.mode,
-      sky: skySummary(s)
+      sky: skySummary(s),
+      archon: s.arch ? { id: s.arch.id, phase: s.arch.phase, breaks: s.arch.breaks.length, lost: s.arch.lostToBreaks, beastFell: s.arch.beastFell || null, ascend: !!s.arch.ascend } : null
     };
   }
 
